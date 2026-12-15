@@ -1,13 +1,23 @@
-"""Train SwinCNN on CUB-200-2011.
+"""Train SwinCNN, or one of its ablation variants, on a fine-grained dataset.
 
-Example:
-    python train.py --data-root /path/to/data --output-dir runs/swin_cnn --device cuda:0
+Examples:
+    # SwinCNN with Swin-L on CUB-200-2011
+    python train.py --data-root /path/to/data --output-dir runs/cub_swin_cnn
+
+    # Other datasets: nabirds, dogs, flowers
+    python train.py --data-root /path/to/data --dataset dogs --output-dir runs/dogs_swin_cnn
+
+    # Ablation (Tables 4 and 5): backbone only, and patch module with addition but no fusion conv
+    python train.py --data-root /path/to/data --no-patch-module --no-fusion-conv --output-dir runs/cub_swin_only
+    python train.py --data-root /path/to/data --no-fusion-conv --output-dir runs/cub_swin_add
+    python train.py --data-root /path/to/data --backbone vit_b --output-dir runs/cub_vit_cnn
 """
 
 import argparse
 import csv
 import math
 import os
+import random
 
 import numpy as np
 import torch
@@ -16,13 +26,18 @@ import torch.optim as optim
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
-from datasets.cub import CUB
-from models.swin_cnn import SwinCNN
+from datasets import DATASETS, build_dataset
+from models import BACKBONES, build_model
 
 
 def parse_args():
-    p = argparse.ArgumentParser(description="Train SwinCNN on CUB-200-2011")
-    p.add_argument("--data-root", required=True, help="Folder that contains CUB_200_2011/")
+    p = argparse.ArgumentParser(description="Train SwinCNN on a fine-grained dataset")
+    p.add_argument("--data-root", required=True, help="Folder that holds the dataset folders (see README)")
+    p.add_argument("--dataset", default="cub", choices=sorted(DATASETS))
+    p.add_argument("--backbone", default="swin_l", choices=sorted(BACKBONES))
+    p.add_argument("--no-patch-module", action="store_true", help="Ablation: drop the patch-wise CNN branch")
+    p.add_argument("--no-fusion-conv", action="store_true", help="Ablation: drop the 3x3 conv of the fusion block")
+    p.add_argument("--top-k", type=int, default=50, help="Number of class maps averaged into the patch-wise map")
     p.add_argument("--output-dir", default="runs/swin_cnn", help="Where logs and checkpoints are saved")
     p.add_argument("--device", default="cuda:0" if torch.cuda.is_available() else "cpu")
     p.add_argument("--epochs", type=int, default=100)
@@ -31,7 +46,15 @@ def parse_args():
     p.add_argument("--lr", type=float, default=0.0005)
     p.add_argument("--warmup-epochs", type=int, default=5)
     p.add_argument("--num-workers", type=int, default=4)
+    p.add_argument("--seed", type=int, default=0)
     return p.parse_args()
+
+
+def set_seed(seed):
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
 
 
 def cosine_decay_with_warmup(initial_lr, max_epochs, steps_per_epoch, warmup_epochs=5):
@@ -49,26 +72,44 @@ def cosine_decay_with_warmup(initial_lr, max_epochs, steps_per_epoch, warmup_epo
 
 def compute_loss(outputs, labels, ce, mse):
     prediction, cnn_logits, swin_map, cnn_map = outputs
-    loss_1 = ce(prediction, labels)   # main classifier
-    loss_2 = ce(cnn_logits, labels)   # auxiliary CNN classifier
-    loss_3 = mse(cnn_map, swin_map)   # CNN map vs Swin map alignment
-    return loss_1 + loss_2 + loss_3
+    loss = ce(prediction, labels)                # main classifier
+    if cnn_logits is not None:
+        loss = loss + ce(cnn_logits, labels)     # auxiliary CNN classifier
+        loss = loss + mse(cnn_map, swin_map)     # CNN map vs backbone map alignment
+    return loss
+
+
+def count_correct(logits, labels):
+    return 0 if logits is None else (logits.argmax(1) == labels).sum().item()
 
 
 def main():
     args = parse_args()
+    set_seed(args.seed)
     device = torch.device(args.device)
     print(f"Device: {device}")
 
-    train_dataset = CUB(root=args.data_root, train=True)
-    test_dataset = CUB(root=args.data_root, train=False)
+    train_dataset = build_dataset(args.dataset, args.data_root, train=True)
+    test_dataset = build_dataset(args.dataset, args.data_root, train=False)
     train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, num_workers=args.num_workers)
     test_loader = DataLoader(test_dataset, batch_size=args.batch_size, shuffle=False, num_workers=args.num_workers)
 
-    print(f"Training samples: {len(train_dataset)}")  # 5994 for CUB-200-2011
-    print(f"Test samples: {len(test_dataset)}")       # 5794 for CUB-200-2011
+    print(f"Dataset: {args.dataset}, {train_dataset.num_classes} classes")
+    print(f"Training samples: {len(train_dataset)}")
+    print(f"Test samples: {len(test_dataset)}")
 
-    model = SwinCNN().to(device)
+    # Stored in the checkpoint so evaluate.py and visualize.py rebuild the same model
+    config = {
+        "dataset": args.dataset,
+        "num_classes": train_dataset.num_classes,
+        "backbone": args.backbone,
+        "top_k": args.top_k,
+        "use_patch_module": not args.no_patch_module,
+        "use_fusion_conv": not args.no_fusion_conv,
+    }
+    print(f"Model: {config}")
+    model = build_model(config).to(device)
+    has_cnn_head = config["use_patch_module"]
 
     criterion = nn.CrossEntropyLoss().to(device)
     criterion_2 = nn.MSELoss().to(device)
@@ -84,6 +125,9 @@ def main():
     log_file = os.path.join(args.output_dir, "training_log.csv")
     ckpt_path = os.path.join(args.output_dir, "best_model.pth")
     best_val_acc = float("-inf")
+
+    def fmt(acc):
+        return f"{acc:.2f}%" if acc is not None else "n/a"
 
     with open(log_file, mode="w", newline="") as f:
         writer = csv.writer(f)
@@ -113,16 +157,15 @@ def main():
                     global_step += 1
 
                 running_loss += loss.item()
-                prediction, cnn_logits = outputs[0], outputs[1]
                 total += labels.size(0)
-                correct_1 += (prediction.argmax(1) == labels).sum().item()
-                correct_2 += (cnn_logits.argmax(1) == labels).sum().item()
+                correct_1 += count_correct(outputs[0], labels)
+                correct_2 += count_correct(outputs[1], labels)
 
             train_loss = running_loss / total_batches
             train_acc_1 = 100 * correct_1 / total
-            train_acc_2 = 100 * correct_2 / total
+            train_acc_2 = 100 * correct_2 / total if has_cnn_head else None
             print(f"[Epoch {epoch + 1}] Train Loss: {train_loss:.4f}, "
-                  f"Acc (main): {train_acc_1:.2f}%, Acc (CNN): {train_acc_2:.2f}%")
+                  f"Acc (main): {fmt(train_acc_1)}, Acc (CNN): {fmt(train_acc_2)}")
 
             # ---------------- Validation ----------------
             model.eval()
@@ -134,22 +177,24 @@ def main():
                     loss = compute_loss(outputs, labels, criterion, criterion_2)
                     running_loss += loss.item()
                     total += labels.size(0)
-                    correct_1 += (outputs[0].argmax(1) == labels).sum().item()
-                    correct_2 += (outputs[1].argmax(1) == labels).sum().item()
+                    correct_1 += count_correct(outputs[0], labels)
+                    correct_2 += count_correct(outputs[1], labels)
 
             val_loss = running_loss / len(test_loader)
             val_acc_1 = 100 * correct_1 / total
-            val_acc_2 = 100 * correct_2 / total
+            val_acc_2 = 100 * correct_2 / total if has_cnn_head else None
             print(f"[Epoch {epoch + 1}] Val Loss: {val_loss:.4f}, "
-                  f"Acc (main): {val_acc_1:.2f}%, Acc (CNN): {val_acc_2:.2f}%")
+                  f"Acc (main): {fmt(val_acc_1)}, Acc (CNN): {fmt(val_acc_2)}")
 
-            writer.writerow([epoch + 1, train_loss, train_acc_1, train_acc_2, val_loss, val_acc_1, val_acc_2])
+            writer.writerow([epoch + 1, train_loss, train_acc_1, "" if train_acc_2 is None else train_acc_2,
+                             val_loss, val_acc_1, "" if val_acc_2 is None else val_acc_2])
             f.flush()
 
             if val_acc_1 > best_val_acc:
                 best_val_acc = val_acc_1
                 torch.save({
                     "epoch": epoch + 1,
+                    "config": config,
                     "train_loss": train_loss,
                     "train_accuracy": train_acc_1,
                     "val_loss": val_loss,

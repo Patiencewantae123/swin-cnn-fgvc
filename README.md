@@ -1,11 +1,30 @@
-# SwinCNN: Patch-wise CNN Guidance for Swin Transformer in Fine-Grained Bird Classification
+# SwinCNN: Patch-wise CNN Guidance for Swin Transformer
 
-Course project on fine-grained visual classification (FGVC) using the CUB-200-2011 dataset.
-The model combines a pretrained Swin Transformer with a small patch-wise CNN branch. The CNN
-branch produces a spatial class-evidence map that is added to the Swin feature map before
-the final classifier.
+Course project on fine-grained visual classification (FGVC), Department of Computer Engineering, Chosun University.
+The model combines a pretrained Swin Transformer with a small patch-wise CNN branch. The CNN branch produces a
+spatial class-evidence map that is added to the Swin feature map before the final classifier. The method is
+evaluated on CUB-200-2011, NA-Birds, Stanford Dogs and Oxford Flowers-102.
+
+<p align="center"><img src="figures/fine_grained_examples.jpg" width="520" alt="Examples of fine-grained bird images"></p>
+<p align="center"><em>Fine-grained classes differ in small details (Brewer vs. Rusty Blackbird, Song vs. Savannah
+Sparrow), while images of one class can look very different (Black-footed Albatross).</em></p>
+
+## Team
+
+| Member | Contribution |
+|---|---|
+| Md Al Amin | Proposed the localized receptive field-wise learning idea, designed the patch-wise feature representation module and fusion block, and implemented the main model |
+| Gichuhi Patience Wangui | Ran experiments on the four fine-grained datasets, carried out the ablation study with ViT and Swin backbones, and compared results with previous methods |
+| Laura Akinyi | Generated the Grad-CAM visualizations, analyzed per-category performance on CUB-200-2011, and prepared the slides and GitHub repository |
 
 ## Method overview
+
+![SwinCNN architecture](figures/architecture.jpg)
+*Proposed architecture with patch-wise feature learning and fusion-based integration. L<sub>C</sub>: classification
+loss, L<sub>P</sub>: patch representation loss, L<sub>A</sub>: alignment loss.*
+
+The figure is the conceptual view from the presentation. The code follows the diagram below: the auxiliary head pools
+the raw class maps, and tanh is applied to the averaged top-50 map that goes into the fusion block.
 
 ```
                  ┌──────────────────────────────┐
@@ -23,70 +42,117 @@ the final classifier.
                3x3 conv, stride 2 ─► GAP ─► Linear ─► 200 classes
 ```
 
-**Swin branch.** `swin_large_patch4_window12_384` from timm, pretrained on ImageNet-22k and fine-tuned on
-ImageNet-1k. The classification head is removed, so the last stage gives a 12 x 12 x 1536 feature map.
+**Backbone.** `swin_large_patch4_window12_384` from timm, pretrained on ImageNet-22k and fine-tuned on ImageNet-1k.
+The classification head is removed, so the last stage gives a 12 x 12 x 1536 feature map. For the ablation study,
+Swin-B (`--backbone swin_b`, 12 x 12 x 1024) and ViT-B/16 (`--backbone vit_b`, 24 x 24 x 768 patch tokens) can
+replace it.
 
-**Patch CNN branch.** A single 32 x 32 convolution with stride 32 splits the image into a 12 x 12 grid of
-non-overlapping patches and maps each patch to 200 channels (one per class). A ReLU and a 1 x 1 convolution
-follow. Global average pooling over this map gives the logits of an auxiliary class prediction (the softmax
-is applied inside the cross-entropy loss).
+**Patch CNN branch.** A single convolution whose kernel size and stride equal the backbone stride (32 for Swin, 16
+for ViT-B/16) splits the image into the same grid as the backbone feature map and maps each patch to one channel per
+class. A ReLU and a 1 x 1 convolution follow. Global average pooling over this map gives the logits of an auxiliary
+class prediction (the softmax is applied inside the cross-entropy loss).
 
-**Fusion.** For each image, the 50 class channels with the highest CNN confidence are selected and averaged
-into one 12 x 12 map, which is passed through tanh. This map is added to every channel of the Swin feature
-map. A 3 x 3 convolution with stride 2, global average pooling and a linear layer give the final prediction.
+**Fusion.** For each image, the 50 class channels with the highest CNN confidence are selected and averaged into one
+map, which is passed through tanh. This map is added to every channel of the backbone feature map. A 3 x 3
+convolution with stride 2, global average pooling and a linear layer give the final prediction.
 
-**Loss.** Three terms. During training each batch loss is divided by the number of accumulation steps (4),
-so the accumulated gradient is the mean over the group.
+**Loss.** Three terms. During training each batch loss is divided by the number of accumulation steps (4), so the
+accumulated gradient is the mean over the group.
 
 ```
-L = CE(main prediction, y) + CE(CNN prediction, y) + MSE(A_cnn, A_swin)
+L = L_C + L_P + L_A
+L_C = CE(main prediction, y)
+L_P = CE(CNN prediction, y)
+L_A = MSE(A_cnn, A_swin)
 ```
 
-`A_swin` is the channel mean of the Swin feature map passed through tanh. The MSE term pulls the CNN
-spatial map toward where the Swin features are active. Neither map is detached, so this term also sends
-gradient into the Swin branch.
+`A_swin` is the channel mean of the backbone feature map passed through tanh. The alignment term pulls the CNN
+spatial map toward where the backbone features are active. Neither map is detached, so this term also sends gradient
+into the backbone.
 
 ## Repository structure
 
 ```
 .
+├── figures/            # figures from the final presentation
 ├── models/
+│   ├── __init__.py     # build_model and load_checkpoint
 │   ├── cnn.py          # patch-wise CNN branch
-│   ├── swin.py         # Swin-L backbone wrapper (timm)
-│   └── swin_cnn.py     # full SwinCNN model and fusion
+│   ├── swin.py         # Swin-L / Swin-B backbone wrapper (timm)
+│   ├── vit.py          # ViT-B/16 backbone wrapper (timm), for the ablation
+│   └── swin_cnn.py     # full SwinCNN model, fusion and ablation switches
 ├── datasets/
-│   └── cub.py          # CUB-200-2011 loader with official train/test split
+│   ├── common.py       # transforms and the shared image-list dataset
+│   ├── cub.py          # CUB-200-2011
+│   ├── nabirds.py      # NA-Birds
+│   ├── dogs.py         # Stanford Dogs
+│   └── flowers.py      # Oxford Flowers-102 (via torchvision)
 ├── train.py            # training script
-├── evaluate.py         # test-set evaluation of a saved checkpoint
+├── evaluate.py         # test accuracy and per-category report
+├── visualize.py        # patch-wise feature maps and Grad-CAM
 └── requirements.txt
 ```
 
 ## Setup
 
 ```bash
-git clone https://github.com/<your-username>/<repo-name>.git
-cd <repo-name>
+git clone https://github.com/alamin852369/swin-cnn-fgvc.git
+cd swin-cnn-fgvc
 pip install -r requirements.txt
 ```
 
-Download CUB-200-2011 and place it like this.
+Place the datasets under one data root. Only the datasets you train on are needed.
 
 ```
 <data-root>/
-└── CUB_200_2011/
-    ├── images/
-    ├── images.txt
-    ├── image_class_labels.txt
-    └── train_test_split.txt
+├── CUB_200_2011/           # CUB-200-2011
+│   ├── images/
+│   ├── images.txt
+│   ├── classes.txt
+│   ├── image_class_labels.txt
+│   └── train_test_split.txt
+├── nabirds/                # NA-Birds, same file layout as CUB-200-2011
+│   ├── images/
+│   ├── images.txt
+│   ├── classes.txt
+│   ├── image_class_labels.txt
+│   └── train_test_split.txt
+├── StanfordDogs/           # Stanford Dogs: Images/ from images.tar, the .mat files from lists.tar
+│   ├── Images/
+│   ├── train_list.mat
+│   └── test_list.mat
+└── flowers-102/            # Oxford Flowers-102, downloaded by torchvision on first use
 ```
 
-The Swin-L pretrained weights are downloaded automatically by timm on the first run.
+| `--dataset` | Dataset | Classes | Train | Test |
+|---|---|---|---|---|
+| `cub` | CUB-200-2011 | 200 | 5,994 | 5,794 |
+| `nabirds` | NA-Birds | 555 | 23,929 | 24,633 |
+| `dogs` | Stanford Dogs | 120 | 12,000 | 8,580 |
+| `flowers` | Oxford Flowers-102 | 102 | 1,020 | 6,149 |
+
+All splits are the official ones. For Oxford Flowers-102 the training set is the official training split only; the
+validation split is not used.
+
+The pretrained backbone weights are downloaded automatically by timm on the first run.
 
 ## Training
 
 ```bash
-python train.py --data-root /path/to/data --output-dir runs/swin_cnn --device cuda:0
+python train.py --data-root /path/to/data --dataset cub --output-dir runs/cub_swin_cnn --device cuda:0
 ```
+
+Each experiment in the results maps to a set of flags:
+
+| Result | Flags |
+|---|---|
+| Table 2: SwinCNN on each dataset | `--dataset cub`, `nabirds`, `dogs` or `flowers` |
+| Table 5: Swin backbone only | `--no-patch-module --no-fusion-conv` |
+| Table 5: + patch-wise module and addition | `--no-fusion-conv` |
+| Table 5: full SwinCNN | no extra flags |
+| Table 4: the same three rows with ViT | add `--backbone vit_b` |
+| Table 3: per-category comparison | train the Swin-only baseline and SwinCNN on CUB, then run `evaluate.py --per-category` on both |
+| Figs. 5 and 6 | `visualize.py`, see [Visualization](#visualization) |
 
 | Setting | Value |
 |---|---|
@@ -96,14 +162,39 @@ python train.py --data-root /path/to/data --output-dir runs/swin_cnn --device cu
 | Learning rate | 5e-4, linear warmup for 5 epochs, then cosine decay to 0, updated every optimizer step |
 | Batch size | 8, with 4 accumulation steps (effective batch 32) |
 | Epochs | 100 |
+| Seed | 0 (`--seed`) |
 
-The script writes `training_log.csv` (loss and accuracy of both heads for every epoch) and saves
-`best_model.pth` whenever the main-head test accuracy improves.
+The script writes `training_log.csv` (loss and accuracy of both heads for every epoch) and saves `best_model.pth`
+whenever the main-head test accuracy improves. The checkpoint stores the dataset and model settings, so the
+evaluation and visualization scripts rebuild the same model.
 
 ## Evaluation
 
 ```bash
-python evaluate.py --data-root /path/to/data --checkpoint runs/swin_cnn/best_model.pth
+python evaluate.py --data-root /path/to/data --checkpoint runs/cub_swin_cnn/best_model.pth
+```
+
+Add `--per-category` to print precision, recall and F1 per generic bird category on CUB-200-2011 (Table 3). Classes
+are grouped by the last word of their name (for example `Acadian_Flycatcher` belongs to Flycatcher). Within a
+category, precision is the number of correct predictions divided by the number of test images predicted as any class
+of the category, and recall is the number of correct predictions divided by the number of test images of the
+category. Use `--groups` to choose other categories.
+
+Checkpoints saved by the original code carry no settings and are read as CUB-200-2011 with Swin-L and the full model.
+
+## Visualization
+
+`visualize.py` draws the patch-wise feature map (averaged top-50 class map, strongest cell in red) and Grad-CAM of
+the predicted class on the backbone feature map.
+
+```bash
+# Fig. 5: input, patch-wise feature map and Grad-CAM of one model
+python visualize.py --checkpoints runs/cub_swin_cnn/best_model.pth \
+    --images img1.jpg img2.jpg img3.jpg --output fig5.png
+
+# Fig. 6: Grad-CAM of the baseline and of SwinCNN on the same images
+python visualize.py --checkpoints runs/cub_swin_only/best_model.pth runs/cub_swin_cnn/best_model.pth \
+    --names Baseline Proposed --no-patch-maps --images img1.jpg img2.jpg img3.jpg --output fig6.png
 ```
 
 ## Results
@@ -111,10 +202,12 @@ python evaluate.py --data-root /path/to/data --checkpoint runs/swin_cnn/best_mod
 Top-1 accuracy (%) on the test split, as reported in the final project presentation. `train.py` keeps the
 checkpoint with the best test accuracy.
 
-> These runs used the training script as of commit `69eb7d0`. Its gradient accumulation, learning-rate
-> schedule and auxiliary CNN loss were fixed afterward, so a run of the current `train.py` will not give
-> exactly these numbers. This repository contains only the CUB-200-2011 pipeline with the Swin-L backbone.
-> The code for the other three datasets, the ViT backbone and the ablation variants is not included.
+> These numbers were obtained before the training fixes in this repository (gradient accumulation, learning-rate
+> schedule and auxiliary CNN loss), so retraining with the current `train.py` will not give exactly the same
+> numbers. The original repository held only the CUB-200-2011 pipeline with Swin-L. The loaders for the other
+> three datasets, the ViT backbone, the ablation switches and the visualization script were added afterward to
+> cover every experiment in the presentation. The presentation does not say which ViT was used for Table 4; this
+> code uses ViT-B/16 at 384 x 384 (`vit_base_patch16_384.augreg_in21k_ft_in1k`).
 
 | Dataset | Classes | Train | Test | Best previous result (method) | SwinCNN |
 |---|---|---|---|---|---|
@@ -184,8 +277,37 @@ category. The average row is the unweighted mean over the seven categories.
 | Wren | 210 | 93.66 | 94.23 | 91.43 | 93.33 | 92.53 | 93.78 |
 | **Average** | 344 | 87.94 | **88.36** | 86.94 | **87.92** | 87.42 | **88.14** |
 
+### Visual interpretability
+
+![Patch-wise feature maps and Grad-CAM](figures/patch_maps_gradcam.jpg)
+*Input images, patch-wise feature maps and Grad-CAM on CUB-200-2011. The red boxes mark the cells where the
+patch-wise feature representation module responds most strongly.*
+
+![Grad-CAM comparison on four datasets](figures/gradcam_comparison.jpg)
+*Grad-CAM of the baseline (labeled Swin-B in the figure) and of SwinCNN on CUB-200-2011, NA-Birds, Stanford Dogs and
+Oxford Flowers-102.*
+
+## Conclusion and future work
+
+- Localized receptive field-wise learning through a patch-wise CNN guides the Swin Transformer toward
+  discriminative local regions.
+- Fusing the patch-wise map into the backbone features with addition and a convolution improves CUB-200-2011
+  accuracy by 0.40 points with Swin and 0.70 points with ViT over the backbone alone.
+- SwinCNN reaches the best accuracy among the compared methods on CUB-200-2011, Stanford Dogs and NA-Birds, and
+  matches the best previous result on Oxford Flowers-102.
+
+Future work:
+
+1. Deploy and optimize the lightweight receptive field-wise CNN for real-time inference on resource-constrained
+   devices.
+2. Improve localized feature capture with better patch selection and adaptive feature fusion.
+
 ## Acknowledgements
 
-The Swin Transformer backbone and pretrained weights come from
-[timm](https://github.com/huggingface/pytorch-image-models). Dataset is
-[CUB-200-2011](https://www.vision.caltech.edu/datasets/cub_200_2011/) (Wah et al., 2011).
+The Swin Transformer and ViT backbones and pretrained weights come from
+[timm](https://github.com/huggingface/pytorch-image-models). Datasets:
+[CUB-200-2011](https://www.vision.caltech.edu/datasets/cub_200_2011/) (Wah et al., 2011),
+[NA-Birds](https://dl.allaboutbirds.org/nabirds) (Van Horn et al., 2015),
+[Stanford Dogs](http://vision.stanford.edu/aditya86/ImageNetDogs/) (Khosla et al., 2011) and
+[Oxford Flowers-102](https://www.robots.ox.ac.uk/~vgg/data/flowers/102/) (Nilsback and Zisserman, 2008).
+Grad-CAM: Selvaraju et al., 2017.
