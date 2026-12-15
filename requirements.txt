@@ -2,6 +2,7 @@ torch>=2.0
 torchvision>=0.15
 timm>=0.9
 numpy
-pandas
 pillow
 tqdm
+scipy        # Stanford Dogs and Oxford Flowers-102 annotation files (.mat)
+matplotlib   # visualize.py
