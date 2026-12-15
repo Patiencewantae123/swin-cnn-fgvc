@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+data/
+CUB_200_2011/
+runs/
+*.pth
+*.pt
+*.ckpt
+.DS_Store
+.vscode/
+.idea/
