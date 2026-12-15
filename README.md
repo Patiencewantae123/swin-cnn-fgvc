@@ -15,8 +15,8 @@ the final classifier.
         └───────►│ Patch CNN (32x32, stride 32) │──► M_cnn (200 x 12 x 12)
                  └──────────────────────────────┘          │
                                                            ▼
-           GAP + softmax on M_cnn ──► CNN prediction (auxiliary head)
-           Top-50 class maps ──► mean over channels ──► A (12 x 12)
+           GAP on M_cnn ──► CNN logits (auxiliary head)
+           Top-50 class maps ──► channel mean ──► tanh ──► A (12 x 12)
                                                            │
                    F_swin + A (broadcast over channels) ◄──┘
                                    │
@@ -28,20 +28,23 @@ ImageNet-1k. The classification head is removed, so the last stage gives a 12 x 
 
 **Patch CNN branch.** A single 32 x 32 convolution with stride 32 splits the image into a 12 x 12 grid of
 non-overlapping patches and maps each patch to 200 channels (one per class). A ReLU and a 1 x 1 convolution
-follow. Global average pooling and softmax over this map give an auxiliary class prediction.
+follow. Global average pooling over this map gives the logits of an auxiliary class prediction (the softmax
+is applied inside the cross-entropy loss).
 
 **Fusion.** For each image, the 50 class channels with the highest CNN confidence are selected and averaged
 into one 12 x 12 map, which is passed through tanh. This map is added to every channel of the Swin feature
 map. A 3 x 3 convolution with stride 2, global average pooling and a linear layer give the final prediction.
 
-**Loss.** Three terms, each divided by the accumulation factor (4).
+**Loss.** Three terms. During training each batch loss is divided by the number of accumulation steps (4),
+so the accumulated gradient is the mean over the group.
 
 ```
 L = CE(main prediction, y) + CE(CNN prediction, y) + MSE(A_cnn, A_swin)
 ```
 
-`A_swin` is the channel mean of the Swin feature map passed through tanh. The MSE term pushes the CNN
-spatial map to agree with where the Swin features are active.
+`A_swin` is the channel mean of the Swin feature map passed through tanh. The MSE term pulls the CNN
+spatial map toward where the Swin features are active. Neither map is detached, so this term also sends
+gradient into the Swin branch.
 
 ## Repository structure
 
@@ -90,8 +93,8 @@ python train.py --data-root /path/to/data --output-dir runs/swin_cnn --device cu
 | Input size | resize to 510 x 510, crop 384 x 384 |
 | Augmentation | random crop, horizontal flip, Gaussian blur (p=0.1), sharpness (p=0.1) |
 | Optimizer | SGD, momentum 0.9, weight decay 1e-8 |
-| Learning rate | 5e-4, linear warmup for 5 epochs, then cosine decay |
-| Batch size | 8, with 4 accumulation steps |
+| Learning rate | 5e-4, linear warmup for 5 epochs, then cosine decay to 0, updated every optimizer step |
+| Batch size | 8, with 4 accumulation steps (effective batch 32) |
 | Epochs | 100 |
 
 The script writes `training_log.csv` (loss and accuracy of both heads for every epoch) and saves

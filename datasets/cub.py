@@ -6,6 +6,7 @@ import pandas as pd
 import torchvision.transforms as transforms
 from PIL import Image
 from torch.utils.data import Dataset
+from torchvision.transforms import InterpolationMode
 
 
 class CUB(Dataset):
@@ -18,7 +19,7 @@ class CUB(Dataset):
         normalize = transforms.Normalize(mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225))
 
         train_tf = [
-            transforms.Resize((img_size, img_size), Image.BILINEAR),
+            transforms.Resize((img_size, img_size), InterpolationMode.BILINEAR),
             transforms.RandomCrop((crop_size, crop_size)),
             transforms.RandomHorizontalFlip(),
             transforms.RandomApply([transforms.GaussianBlur(kernel_size=(5, 5), sigma=(0.1, 5))], p=0.1),
@@ -27,7 +28,7 @@ class CUB(Dataset):
             normalize,
         ]
         test_tf = [
-            transforms.Resize((img_size, img_size), Image.BILINEAR),
+            transforms.Resize((img_size, img_size), InterpolationMode.BILINEAR),
             transforms.CenterCrop((crop_size, crop_size)),
             transforms.ToTensor(),
             normalize,

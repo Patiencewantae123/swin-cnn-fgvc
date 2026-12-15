@@ -28,8 +28,10 @@ def main():
                         shuffle=False, num_workers=args.num_workers)
 
     # pretrained=False because all weights come from the checkpoint
-    model = SwinCNN(pretrained=False, device=device).to(device)
-    ckpt = torch.load(args.checkpoint, map_location=device)
+    model = SwinCNN(pretrained=False).to(device)
+    # weights_only=False: checkpoints saved by the earlier train.py hold numpy floats in the
+    # optimizer state, which torch>=2.6 refuses to load by default. Only load files you trust.
+    ckpt = torch.load(args.checkpoint, map_location=device, weights_only=False)
     model.load_state_dict(ckpt["state_dict"])
     model.eval()
     print(f"Loaded checkpoint from epoch {ckpt.get('epoch', '?')}")
@@ -38,10 +40,10 @@ def main():
     with torch.no_grad():
         for images, labels in tqdm(loader):
             images, labels = images.to(device), labels.to(device)
-            prediction, cnn_prediction, _, _ = model(images)
+            prediction, cnn_logits, _, _ = model(images)
             total += labels.size(0)
             correct_1 += (prediction.argmax(1) == labels).sum().item()
-            correct_2 += (cnn_prediction.argmax(1) == labels).sum().item()
+            correct_2 += (cnn_logits.argmax(1) == labels).sum().item()
 
     print(f"Test accuracy (main head): {100 * correct_1 / total:.2f}%")
     print(f"Test accuracy (CNN head):  {100 * correct_2 / total:.2f}%")
