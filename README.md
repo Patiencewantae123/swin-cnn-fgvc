@@ -16,7 +16,7 @@ the final classifier.
                  └──────────────────────────────┘          │
                                                            ▼
            GAP + softmax on M_cnn ──► CNN prediction (auxiliary head)
-           Top-50 class maps ──► mean over channels ──► tanh ──► A (12 x 12)
+           Top-50 class maps ──► mean over channels ──► A (12 x 12)
                                                            │
                    F_swin + A (broadcast over channels) ◄──┘
                                    │
