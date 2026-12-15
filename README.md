@@ -103,14 +103,6 @@ The script writes `training_log.csv` (loss and accuracy of both heads for every 
 python evaluate.py --data-root /path/to/data --checkpoint runs/swin_cnn/best_model.pth
 ```
 
-## Results
-
-| Model | CUB-200-2011 Top-1 (%) |
-|---|---|
-| Swin-L baseline | _fill in_ |
-| SwinCNN (main head) | _fill in_ |
-| SwinCNN (CNN head) | _fill in_ |
-
 ## Acknowledgements
 
 The Swin Transformer backbone and pretrained weights come from
