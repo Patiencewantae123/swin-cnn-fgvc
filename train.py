@@ -34,9 +34,10 @@ def parse_args():
     return p.parse_args()
 
 
-def cosine_decay_with_warmup(initial_lr, max_epochs, num_batches, warmup_epochs=5):
-    total_steps = max_epochs * num_batches
-    warmup_steps = warmup_epochs * num_batches
+def cosine_decay_with_warmup(initial_lr, max_epochs, steps_per_epoch, warmup_epochs=5):
+    """Learning rate for every optimizer step: linear warmup, then cosine decay to 0."""
+    total_steps = max_epochs * steps_per_epoch
+    warmup_steps = warmup_epochs * steps_per_epoch
     lrs = np.zeros(total_steps)
     for step in range(total_steps):
         if step < warmup_steps:
@@ -46,11 +47,11 @@ def cosine_decay_with_warmup(initial_lr, max_epochs, num_batches, warmup_epochs=
     return lrs
 
 
-def compute_loss(outputs, labels, ce, mse, accum_steps):
-    prediction, cnn_prediction, swin_map, cnn_map = outputs
-    loss_1 = ce(prediction, labels) / accum_steps       # main classifier
-    loss_2 = ce(cnn_prediction, labels) / accum_steps   # auxiliary CNN classifier
-    loss_3 = mse(cnn_map, swin_map) / accum_steps       # CNN map vs Swin map alignment
+def compute_loss(outputs, labels, ce, mse):
+    prediction, cnn_logits, swin_map, cnn_map = outputs
+    loss_1 = ce(prediction, labels)   # main classifier
+    loss_2 = ce(cnn_logits, labels)   # auxiliary CNN classifier
+    loss_3 = mse(cnn_map, swin_map)   # CNN map vs Swin map alignment
     return loss_1 + loss_2 + loss_3
 
 
@@ -67,20 +68,22 @@ def main():
     print(f"Training samples: {len(train_dataset)}")  # 5994 for CUB-200-2011
     print(f"Test samples: {len(test_dataset)}")       # 5794 for CUB-200-2011
 
-    model = SwinCNN(device=device).to(device)
+    model = SwinCNN().to(device)
 
     criterion = nn.CrossEntropyLoss().to(device)
     criterion_2 = nn.MSELoss().to(device)
     optimizer = optim.SGD(model.parameters(), lr=args.lr, momentum=0.9, weight_decay=1e-8)
 
+    A = args.accum_steps
     total_batches = len(train_loader)
-    lr_schedule = cosine_decay_with_warmup(args.lr, args.epochs, total_batches, args.warmup_epochs)
+    steps_per_epoch = math.ceil(total_batches / A)  # optimizer steps, not batches
+    lr_schedule = cosine_decay_with_warmup(args.lr, args.epochs, steps_per_epoch, args.warmup_epochs)
+    global_step = 0
 
     os.makedirs(args.output_dir, exist_ok=True)
     log_file = os.path.join(args.output_dir, "training_log.csv")
     ckpt_path = os.path.join(args.output_dir, "best_model.pth")
     best_val_acc = float("-inf")
-    A = args.accum_steps
 
     with open(log_file, mode="w", newline="") as f:
         writer = csv.writer(f)
@@ -91,26 +94,29 @@ def main():
             # ---------------- Training ----------------
             model.train()
             running_loss, correct_1, correct_2, total = 0.0, 0, 0, 0
+            optimizer.zero_grad()
             for i, (images, labels) in tqdm(enumerate(train_loader), total=total_batches):
                 images, labels = images.to(device), labels.to(device)
-                optimizer.zero_grad()  # kept as in the original experiments
                 outputs = model(images)
-                loss = compute_loss(outputs, labels, criterion, criterion_2, A)
-                loss.backward()
+                loss = compute_loss(outputs, labels, criterion, criterion_2)
 
-                if (i + 1) % A == 0:  # gradient accumulation
+                # Gradient accumulation: gradients of A batches add up before one optimizer
+                # step. The last group of an epoch can hold fewer than A batches.
+                group_size = min(A, total_batches - (i // A) * A)
+                (loss / group_size).backward()
+
+                if (i + 1) % A == 0 or (i + 1) == total_batches:
+                    for g in optimizer.param_groups:
+                        g["lr"] = float(lr_schedule[global_step])  # plain float keeps checkpoints loadable
                     optimizer.step()
-                    current_step = epoch * (total_batches // A) + i // A
-                    if current_step < len(lr_schedule):
-                        for g in optimizer.param_groups:
-                            g["lr"] = lr_schedule[current_step]
                     optimizer.zero_grad()
+                    global_step += 1
 
-                running_loss += loss.item() * A
-                prediction, cnn_prediction = outputs[0], outputs[1]
+                running_loss += loss.item()
+                prediction, cnn_logits = outputs[0], outputs[1]
                 total += labels.size(0)
                 correct_1 += (prediction.argmax(1) == labels).sum().item()
-                correct_2 += (cnn_prediction.argmax(1) == labels).sum().item()
+                correct_2 += (cnn_logits.argmax(1) == labels).sum().item()
 
             train_loss = running_loss / total_batches
             train_acc_1 = 100 * correct_1 / total
@@ -125,7 +131,7 @@ def main():
                 for images, labels in tqdm(test_loader):
                     images, labels = images.to(device), labels.to(device)
                     outputs = model(images)
-                    loss = compute_loss(outputs, labels, criterion, criterion_2, A)
+                    loss = compute_loss(outputs, labels, criterion, criterion_2)
                     running_loss += loss.item()
                     total += labels.size(0)
                     correct_1 += (outputs[0].argmax(1) == labels).sum().item()
