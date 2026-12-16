@@ -30,7 +30,7 @@ Updated upstream
 ![SwinCNN architecture](figures/architecture.jpg)
 =======
 ![SwinCNN architecture](figures/RESULTS%20AND%20ARCHITECTURE/architecture.jpg)
->>>>>>> Stashed changes
+Stashed changes
 *Proposed architecture with patch-wise feature learning and fusion-based integration. L<sub>C</sub>: classification
 loss, L<sub>P</sub>: patch representation loss, L<sub>A</sub>: alignment loss.*
 
