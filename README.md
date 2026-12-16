@@ -5,7 +5,7 @@ The model combines a pretrained Swin Transformer with a small patch-wise CNN bra
 spatial class-evidence map that is added to the Swin feature map before the final classifier. The method is
 evaluated on CUB-200-2011, NA-Birds, Stanford Dogs and Oxford Flowers-102.
 
-<<<<<<< Updated upstream
+ Updated upstream
 <p align="center"><img src="figures/fine_grained_examples.jpg" width="520" alt="Examples of fine-grained bird images"></p>
 =======
 > **2026 improvements:** leakage-free model selection, Hugging Face datasets, new fusion modes, a full metrics
@@ -26,7 +26,7 @@ Sparrow), while images of one class can look very different (Black-footed Albatr
 
 ## Method overview
 
-<<<<<<< Updated upstream
+Updated upstream
 ![SwinCNN architecture](figures/architecture.jpg)
 =======
 ![SwinCNN architecture](figures/RESULTS%20AND%20ARCHITECTURE/architecture.jpg)
