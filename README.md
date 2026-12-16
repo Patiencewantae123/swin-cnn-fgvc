@@ -5,7 +5,14 @@ The model combines a pretrained Swin Transformer with a small patch-wise CNN bra
 spatial class-evidence map that is added to the Swin feature map before the final classifier. The method is
 evaluated on CUB-200-2011, NA-Birds, Stanford Dogs and Oxford Flowers-102.
 
+<<<<<<< Updated upstream
 <p align="center"><img src="figures/fine_grained_examples.jpg" width="520" alt="Examples of fine-grained bird images"></p>
+=======
+> **2026 improvements:** leakage-free model selection, Hugging Face datasets, new fusion modes, a full metrics
+> suite and reproducible multi-seed experiments. What changed and why: [2026_improvements/](2026_improvements/README.md).
+
+<p align="center"><img src="figures/RESULTS%20AND%20ARCHITECTURE/fine_grained_examples.jpg" width="520" alt="Examples of fine-grained bird images"></p>
+>>>>>>> Stashed changes
 <p align="center"><em>Fine-grained classes differ in small details (Brewer vs. Rusty Blackbird, Song vs. Savannah
 Sparrow), while images of one class can look very different (Black-footed Albatross).</em></p>
 
@@ -19,7 +26,11 @@ Sparrow), while images of one class can look very different (Black-footed Albatr
 
 ## Method overview
 
+<<<<<<< Updated upstream
 ![SwinCNN architecture](figures/architecture.jpg)
+=======
+![SwinCNN architecture](figures/RESULTS%20AND%20ARCHITECTURE/architecture.jpg)
+>>>>>>> Stashed changes
 *Proposed architecture with patch-wise feature learning and fusion-based integration. L<sub>C</sub>: classification
 loss, L<sub>P</sub>: patch representation loss, L<sub>A</sub>: alignment loss.*
 
@@ -70,10 +81,65 @@ L_A = MSE(A_cnn, A_swin)
 spatial map toward where the backbone features are active. Neither map is detached, so this term also sends gradient
 into the backbone.
 
+## Contributions
+
+What the work contributes, where each part is in the code, and what the reported results do and do not show.
+
+**Method**
+
+1. **Localized receptive field-wise learning.** The local branch is one convolution whose kernel size and stride
+   equal the backbone stride, followed by a ReLU and a 1 x 1 convolution ([models/cnn.py](models/cnn.py)). Every
+   32 x 32 patch is scored for every class from its own pixels only, on the same 12 x 12 grid as the Swin feature
+   map. The pooled scores are a classifier of their own, trained with their own cross-entropy term. The branch adds
+   0.65M parameters, 0.3% of the 217.4M model.
+2. **Patch-wise guidance of the Swin features.** For each image, the 50 class maps the local branch is most confident
+   about are averaged into one map A, passed through tanh and added to every channel of the Swin map F
+   (`local` and `fuse` in [models/hybrid.py](models/hybrid.py), [models/fusion.py](models/fusion.py)). A 3 x 3
+   convolution, pooling and a linear layer then classify. All three are linear, so A enters the prediction as an
+   added term that depends on where the local evidence lies, not as a reweighting of F.
+3. **Local-global alignment loss.** `L = CE(main) + CE(local) + MSE(A, tanh(channel mean of F))`
+   ([training/losses.py](training/losses.py)). The alignment target is not detached, so this term also pulls the
+   global map toward the local one. Together with the auxiliary loss, it is how the local branch shapes the Swin
+   features during training.
+4. **Visual interpretability.** A is a 12 x 12 map of class evidence that can be shown directly next to Grad-CAM
+   (Fig. 5, `visualize.py`).
+
+**Evidence and its limits** (numbers from the presentation)
+
+- Adding A with the fusion convolution gives +0.40 points on CUB-200-2011 with Swin and +0.70 with ViT over the
+  backbone alone (Tables 4 and 5). Adding A without the convolution gives -0.30 and -0.15.
+- SwinCNN is reported best among the compared methods on CUB-200-2011 (+0.5 points), Stanford Dogs (+1.4) and
+  NA-Birds (+0.3), and equal to the best on Oxford Flowers-102 (99.6).
+- These numbers come from the original code, which chose the epoch on the test split, and the presentation gives
+  one number per setting, with no spread over seeds. The margins on CUB-200-2011 and NA-Birds are under two
+  standard errors of one test accuracy (0.35 and 0.17 points); on Stanford Dogs the margin is about five (0.27).
+- The fusion convolution has 21.2M parameters, about 32 times the patch-wise branch. The ablation has no row with
+  the convolution but without the patch-wise branch, so the +0.40 cannot yet be split between the two. The
+  `ablation` suite of `scripts/run_experiments.py` includes that row (`swin_l_conv`).
+
+**This repository**
+
+Tools to test these claims further; details in [2026_improvements/](2026_improvements/README.md).
+
+1. **Leakage-free protocol.** Selection on a validation split, one test evaluation, and the protocol written into
+   every result.
+2. **Fixes to the original training code.** Gradient accumulation, the learning-rate schedule and a double softmax
+   (pull request #2). The fusion convolution never read the last row and column of the 12 x 12 map (23 of 144
+   patches); padding 1 is now the default, and `--head-conv-padding 0` keeps the original layer. Original
+   checkpoints load and give identical outputs.
+3. **Other ways to combine the branches.** Concatenation, gated cross-attention and confidence routing, where the
+   global branch answers alone when it is confident; plus the missing ablation row.
+4. **Evaluation.** Top-1 with confidence intervals, calibration, per-class and per-category results, robustness to
+   corruptions and to masking the object or the background, how much of Grad-CAM and of A falls inside the
+   annotated box, paired tests between models (McNemar), and mean ± std over seeds.
+5. **Data and reproducibility.** Six datasets from the Hugging Face Hub with recorded split hashes, exact
+   resumption of interrupted runs, and 53 tests.
+
 ## Repository structure
 
 ```
 .
+<<<<<<< Updated upstream
 ├── figures/            # figures from the final presentation
 ├── models/
 │   ├── __init__.py     # build_model and load_checkpoint
@@ -90,6 +156,43 @@ into the backbone.
 ├── train.py            # training script
 ├── evaluate.py         # test accuracy and per-category report
 ├── visualize.py        # patch-wise feature maps and Grad-CAM
+=======
+├── train.py             # train one model; selects the epoch on validation, tests once
+├── evaluate.py          # metrics, robustness, grounding and inference time of a checkpoint
+├── compare.py           # paired comparison of two or more models on the same test images
+├── plot_results.py      # result figures of a run  ->  figures/results/
+├── visualize.py         # Grad-CAM / patch-map figures for chosen image files
+├── verify.py            # checks that a run's reported results follow from its files, data and weights
+│
+├── fgvc_data/           # DATA: Hugging Face Hub datasets, splits, transforms, perturbations
+│   ├── hub.py           #   dataset registry (Hub ids, columns, boxes) and the image dataset
+│   ├── splits.py        #   leakage-free train / validation / test partitions, training subsets
+│   ├── transforms.py    #   resize-crop pipeline, box geometry of the evaluation view
+│   ├── robustness.py    #   ImageNet-C style corruptions and box masking (evaluation only)
+│   └── cache.py         #   backbone feature cache for frozen-backbone studies
+├── models/              # NETWORKS
+│   ├── backbones.py     #   global branch: Swin-L/B, ViT-B/16, ResNet-50, any timm model
+│   ├── cnn.py           #   local branch: patch-wise CNN
+│   ├── fusion.py        #   additive, concatenation and cross-attention fusion
+│   ├── hybrid.py        #   FGVCModel: every mode, confidence routing, parameter counts
+│   └── checkpoint.py    #   loading, including checkpoints of the original code
+├── training/            # LEARNING: loss, optimizer groups and schedule, epoch loop, checkpoints
+├── evaluation/          # SCORING: inference runner, accuracy / calibration metrics, tables (md, tex, csv)
+├── analysis/            # INTERPRETATION: hooks and Grad-CAM, grounding, complementarity tests, figures
+├── utils/               # SHARED: tensor placement and precision, seeding, run records
+├── scripts/
+│   ├── run_experiments.py   # suites x datasets x seeds, mean ± std summary tables
+│   ├── export_record.py     # copy a finished run into records/ with SHA-256 manifest, for verify.py
+│   ├── plot_reported_results.py  # charts of the presentation's reported results
+│   └── plot_examples.py     # dataset images with boxes, and the robustness test conditions
+├── records/             # run records (everything but weights) with MANIFEST.json, checked by verify.py
+├── tests/               # unit and end-to-end tests on a tiny generated dataset
+├── 2026_improvements/   # what changed in the 2026 upgrade, why, how it was checked, old -> new commands
+├── datasets/            # STORAGE: downloaded datasets and feature caches (not tracked, see datasets/README.md)
+├── figures/
+│   ├── RESULTS AND ARCHITECTURE/  # figures of the final presentation and charts of its reported results
+│   └── results/         #   figures produced by plot_results.py, plot_examples.py and visualize.py
+>>>>>>> Stashed changes
 └── requirements.txt
 ```
 
@@ -146,6 +249,7 @@ Each experiment in the results maps to a set of flags:
 
 | Result | Flags |
 |---|---|
+<<<<<<< Updated upstream
 | Table 2: SwinCNN on each dataset | `--dataset cub`, `nabirds`, `dogs` or `flowers` |
 | Table 5: Swin backbone only | `--no-patch-module --no-fusion-conv` |
 | Table 5: + patch-wise module and addition | `--no-fusion-conv` |
@@ -153,6 +257,13 @@ Each experiment in the results maps to a set of flags:
 | Table 4: the same three rows with ViT | add `--backbone vit_b` |
 | Table 3: per-category comparison | train the Swin-only baseline and SwinCNN on CUB, then run `evaluate.py --per-category` on both |
 | Figs. 5 and 6 | `visualize.py`, see [Visualization](#visualization) |
+=======
+| Table 5: Swin only | `--mode swin_only --no-head-conv` |
+| Table 5: + patch-wise module and addition | `--mode swin_cnn --no-head-conv` |
+| Not in Table 5: + conv, without the patch-wise module | `--mode swin_only` |
+| Table 5: full SwinCNN | `--mode swin_cnn` |
+| Table 4: the same rows with ViT | add `--backbone vit_b` |
+>>>>>>> Stashed changes
 
 | Setting | Value |
 |---|---|
@@ -202,12 +313,67 @@ python visualize.py --checkpoints runs/cub_swin_only/best_model.pth runs/cub_swi
 Top-1 accuracy (%) on the test split, as reported in the final project presentation. `train.py` keeps the
 checkpoint with the best test accuracy.
 
+<<<<<<< Updated upstream
 > These numbers were obtained before the training fixes in this repository (gradient accumulation, learning-rate
 > schedule and auxiliary CNN loss), so retraining with the current `train.py` will not give exactly the same
 > numbers. The original repository held only the CUB-200-2011 pipeline with Swin-L. The loaders for the other
 > three datasets, the ViT backbone, the ablation switches and the visualization script were added afterward to
 > cover every experiment in the presentation. The presentation does not say which ViT was used for Table 4; this
 > code uses ViT-B/16 at 384 x 384 (`vit_base_patch16_384.augreg_in21k_ft_in1k`).
+=======
+The tests build a small dataset with the CUB-200-2011 columns and check splits, perturbations, every model mode,
+the fusion properties stated above, conversion of original checkpoints, metrics, exact resumption, the cached-feature
+protocol, evaluation and comparison end to end.
+
+## Verifying results
+
+Anyone with the repository can check a finished run without trusting the numbers written in this README.
+
+```bash
+python scripts/export_record.py runs/cub/swin_cnn/seed0 --redact-local   # copy the run record into records/
+python verify.py records/cub/swin_cnn/seed0                       # files, code, protocol, logs, metrics
+python verify.py records/cub/swin_cnn/seed0 --data-dir datasets   # also splits and test set, from the dataset
+python verify.py records/cub/swin_cnn/seed0 --data-dir datasets --checkpoint best.pth --recompute 200
+```
+
+A record (`records/<dataset>/<mode>/seed<k>/`) holds every file the run wrote except its weights, plus
+`MANIFEST.json`: the SHA-256 of every file, of the weights and of the code the run executed. `verify.py` reports
+PASS, FAIL, WARN, NOTE or SKIP for each check and exits with an error if any check fails:
+
+| Check | What is re-derived |
+|---|---|
+| files | every file matches `MANIFEST.json`, so nothing was edited after the record was made |
+| code | the code files here are the ones recorded with the run, and none changed after it started |
+| protocol | one test evaluation; the epoch was chosen on validation data; the test record matches the configuration |
+| selection | the tested epoch is the best validation epoch in the history |
+| training | every optimizer step is logged, learning rates follow the schedule, and the step log averages to the history |
+| splits | class names and training / validation images re-derived from the dataset match the record; no overlap |
+| test set | there are predictions for every test image, in order, with the dataset's labels |
+| metrics | every reported metric is recomputed from the saved predictions with code independent of `evaluation/` |
+| tables | confusion matrix, per-class and per-category tables agree with each other and with the reported top-1 |
+| weights | the checkpoint is the run's `best.pth` (SHA-256), and running it again reproduces the saved predictions |
+
+Predictions, metrics and tables could be rewritten so that they agree with each other; running the weights again
+catches that, and the weights' hash ties them to the run. `tests/test_verify.py` edits a record in each of these
+ways and checks that `verify.py` fails. The saved logits are float16, so the tolerances follow from that rounding,
+and images whose prediction the rounding could change are counted and reported, not ignored.
+
+`--redact-local` publishes two kinds of local detail in a neutral form: absolute folder paths of the training
+computer (shown as `<local data folder>` and `<local run folder>`) and library build tags (`2.0.0+abc` becomes
+`2.0.0`). Each changed field and the SHA-256 of the file as the run wrote it are listed in `MANIFEST.json`, and
+`verify.py` reports them as a NOTE. It fails the record if a listed change touches anything else.
+
+## Results reported in the presentation
+
+Top-1 accuracy (%) on the test split, as reported in the final project presentation.
+
+> These numbers come from the original training code. It selected the best epoch on the test split, so they are
+> optimistic by the amount of that selection; the current `train.py` selects on a validation split and scores the
+> test split once. The original code also differed in gradient accumulation, learning-rate schedule and the
+> auxiliary loss, so retraining will not give exactly the same numbers. The presentation does not say which ViT was
+> used for Table 4; this code uses ViT-B/16 at 384 x 384 (`vit_base_patch16_384.augreg_in21k_ft_in1k`). With
+> 5,794 test images, one standard error of a CUB-200-2011 accuracy near 92% is about 0.35 points.
+>>>>>>> Stashed changes
 
 | Dataset | Classes | Train | Test | Best previous result (method) | SwinCNN |
 |---|---|---|---|---|---|
@@ -216,6 +382,11 @@ checkpoint with the best test accuracy.
 | NA-Birds | 555 | 23,929 | 24,633 | 91.5 (FFVT) | **91.8** |
 | Oxford Flowers-102 | 102 | 1,020 | 6,149 | 99.6 (IELT) | **99.6** |
 
+<<<<<<< Updated upstream
+=======
+![Reported test accuracy of SwinCNN and the best previous method](figures/RESULTS%20AND%20ARCHITECTURE/reported_accuracy.png)
+
+>>>>>>> Stashed changes
 <details>
 <summary>Full comparison with previous methods</summary>
 
@@ -258,6 +429,11 @@ checkpoint with the best test accuracy.
 | ViT | ✓ | ✓ | ✗ | 90.15 |
 | ViT | ✓ | ✓ | ✓ | **91.00** (+0.70) |
 
+<<<<<<< Updated upstream
+=======
+![Reported ablation on CUB-200-2011](figures/RESULTS%20AND%20ARCHITECTURE/reported_ablation.png)
+
+>>>>>>> Stashed changes
 Adding the patch-wise map without the fusion convolution lowers accuracy slightly on both backbones. The gain
 comes from the full fusion block.
 
@@ -277,6 +453,7 @@ category. The average row is the unweighted mean over the seven categories.
 | Wren | 210 | 93.66 | 94.23 | 91.43 | 93.33 | 92.53 | 93.78 |
 | **Average** | 344 | 87.94 | **88.36** | 86.94 | **87.92** | 87.42 | **88.14** |
 
+<<<<<<< Updated upstream
 ### Visual interpretability
 
 ![Patch-wise feature maps and Grad-CAM](figures/patch_maps_gradcam.jpg)
@@ -284,6 +461,17 @@ category. The average row is the unweighted mean over the seven categories.
 patch-wise feature representation module responds most strongly.*
 
 ![Grad-CAM comparison on four datasets](figures/gradcam_comparison.jpg)
+=======
+![Reported F1 per bird category](figures/RESULTS%20AND%20ARCHITECTURE/reported_per_category.png)
+
+### Visual interpretability
+
+![Patch-wise feature maps and Grad-CAM](figures/RESULTS%20AND%20ARCHITECTURE/patch_maps_gradcam.jpg)
+*Input images, patch-wise feature maps and Grad-CAM on CUB-200-2011. The red boxes mark the cells where the
+patch-wise feature representation module responds most strongly.*
+
+![Grad-CAM comparison on four datasets](figures/RESULTS%20AND%20ARCHITECTURE/gradcam_comparison.jpg)
+>>>>>>> Stashed changes
 *Grad-CAM of the baseline (labeled Swin-B in the figure) and of SwinCNN on CUB-200-2011, NA-Birds, Stanford Dogs and
 Oxford Flowers-102.*
 
