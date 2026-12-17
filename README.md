@@ -12,7 +12,7 @@ evaluated on CUB-200-2011, NA-Birds, Stanford Dogs and Oxford Flowers-102.
 > suite and reproducible multi-seed experiments. What changed and why: [2026_improvements/](2026_improvements/README.md).
 
 <p align="center"><img src="figures/RESULTS%20AND%20ARCHITECTURE/fine_grained_examples.jpg" width="520" alt="Examples of fine-grained bird images"></p>
->>>>>>> Stashed changes
+Stashed changes
 <p align="center"><em>Fine-grained classes differ in small details (Brewer vs. Rusty Blackbird, Song vs. Savannah
 Sparrow), while images of one class can look very different (Black-footed Albatross).</em></p>
 
@@ -87,7 +87,7 @@ the model's real predictions, maps and Grad-CAM. Equations, more screenshots and
 
 Updated upstream
 ![SwinCNN architecture](figures/architecture.jpg)
-=======
+
 ![SwinCNN architecture](figures/RESULTS%20AND%20ARCHITECTURE/architecture.jpg)
 Stashed changes
 *Proposed architecture with patch-wise feature learning and fusion-based integration. L<sub>C</sub>: classification
@@ -198,7 +198,7 @@ Tools to test these claims further; details in [2026_improvements/](2026_improve
 
 ```
 .
-<<<<<<< Updated upstream
+Updated upstream
 ├── figures/            # figures from the final presentation
 ├── models/
 │   ├── __init__.py     # build_model and load_checkpoint
@@ -322,7 +322,7 @@ Each experiment in the results maps to a set of flags:
 | Not in Table 5: + conv, without the patch-wise module | `--mode swin_only` |
 | Table 5: full SwinCNN | `--mode swin_cnn` |
 | Table 4: the same rows with ViT | add `--backbone vit_b` |
->>>>>>> Stashed changes
+Stashed changes
 
 | Setting | Value |
 |---|---|
@@ -372,14 +372,14 @@ python visualize.py --checkpoints runs/cub_swin_only/best_model.pth runs/cub_swi
 Top-1 accuracy (%) on the test split, as reported in the final project presentation. `train.py` keeps the
 checkpoint with the best test accuracy.
 
-<<<<<<< Updated upstream
+ Updated upstream
 > These numbers were obtained before the training fixes in this repository (gradient accumulation, learning-rate
 > schedule and auxiliary CNN loss), so retraining with the current `train.py` will not give exactly the same
 > numbers. The original repository held only the CUB-200-2011 pipeline with Swin-L. The loaders for the other
 > three datasets, the ViT backbone, the ablation switches and the visualization script were added afterward to
 > cover every experiment in the presentation. The presentation does not say which ViT was used for Table 4; this
 > code uses ViT-B/16 at 384 x 384 (`vit_base_patch16_384.augreg_in21k_ft_in1k`).
-=======
+> 
 The tests build a small dataset with the CUB-200-2011 columns and check splits, perturbations, every model mode,
 the fusion properties stated above, conversion of original checkpoints, metrics, exact resumption, the cached-feature
 protocol, evaluation and comparison end to end.
