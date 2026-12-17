@@ -152,23 +152,10 @@ Screenshots are in simulation mode: maps in steps 3, 5 and 7 are stand-ins.
 
 ## Results
 
-Top-1 accuracy (%), test split, as reported in the final presentation.
-
-| Dataset | Classes | Best previous (method) | SwinCNN |
-|---|---|---|---|
-| CUB-200-2011 | 200 | 91.8 (CAP, IELT, MP-FGVC) | **92.3** |
-| Stanford Dogs | 120 | 91.8 (IELT) | **93.2** |
-| NA-Birds | 555 | 91.5 (FFVT) | **91.8** |
-| Oxford Flowers-102 | 102 | 99.6 (IELT) | **99.6** |
-
-- **Ablation (CUB):** full model +0.40 over Swin alone, +0.70 over ViT alone; patch map without the fusion convolution
-  is below the backbone alone (91.60 vs. 91.90, 90.15 vs. 90.30).
-- **Per category (CUB, F1):** Flycatcher +3.24, Gull +1.47, Wren +1.25, Vireo +0.51, Sparrow +0.30, Warbler −0.14,
-  Tern −1.62.
+The *Reported results* tab charts the presentation's numbers, each with a table view: accuracy against the best
+previous result, the ablation, and F1 per bird category. Full tables and how to read them: [main README](../README.md#results).
 
 <p align="center"><img src="screenshots/05_reported_results.png" width="560" alt="Reported results tab"></p>
-
-See [Limitations](#limitations) for how these numbers were obtained.
 
 ## Formal definition
 
@@ -257,11 +244,8 @@ mean of $F$, $L_A$, predictions and Grad-CAM.
 
 ## Limitations
 
-- **Reported numbers:** from the presentation, produced by the original code, which selected the checkpoint by *test*
-  accuracy (upward bias) and had training bugs fixed later (gradient accumulation, learning-rate schedule, auxiliary
-  loss). Single runs, no seed variance; a rerun of the current code will differ.
-- **Margins:** 0.0 (Flowers, tie) to 1.4 points (Dogs). Without seeds or confidence intervals, gains of a few tenths
-  may be within run-to-run variation.
+- **Reported numbers:** single runs of the original code, with the epoch chosen on the test split; margins of 0.0 to
+  1.4 points. See [Results in the main README](../README.md#results).
 - **Fusion:** see [Analysis of the fusion](#analysis-of-the-fusion).
 - **Grad-CAM:** one attribution method, on the backbone map; qualitative, not causal.
 - **Simulation mode:** stand-ins; only trained-model mode shows learned behaviour.
