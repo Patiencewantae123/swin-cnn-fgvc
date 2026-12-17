@@ -1,0 +1,1309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SwinCNN simulator</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11, 11, 11, 0.10);
+  --s1: #257de0; --s2: #f47230; --s3: #00b894;
+  --div-neg: #b3261e; --div-mid: #efefef; --div-pos: #0e3d7e;
+  --seq-lo: #cce3fd; --seq-hi: #0e3d7e;
+  --cam-lo: #fbb315; --cam-hi: #dc3c3d;
+  --reads-1: #b6d5f8; --reads-2: #6aabf1; --reads-4: #2370cd; --critical: #dc3c3d;
+  --accent-wash: rgba(37, 125, 224, 0.08);
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255, 255, 255, 0.10);
+    --s1: #338ced; --s2: #e76624; --s3: #00a888;
+    --div-neg: #f08a8a; --div-mid: #383838; --div-pos: #9dc8f7;
+    --seq-lo: #0e3d7e; --seq-hi: #cce3fd;
+    --reads-1: #0f4a96; --reads-2: #1b64be; --reads-4: #519ced;
+    --accent-wash: rgba(51, 140, 237, 0.12);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+  --grid: #303030; --axis: #474747; --border: rgba(255, 255, 255, 0.10);
+  --s1: #338ced; --s2: #e76624; --s3: #00a888;
+  --div-neg: #f08a8a; --div-mid: #383838; --div-pos: #9dc8f7;
+  --seq-lo: #0e3d7e; --seq-hi: #cce3fd;
+  --reads-1: #0f4a96; --reads-2: #1b64be; --reads-4: #519ced;
+  --accent-wash: rgba(51, 140, 237, 0.12);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+h1 { font-size: 22px; margin: 0; }
+h2 { font-size: 15px; margin: 18px 0 8px; }
+h2:first-child { margin-top: 0; }
+p { margin: 0 0 10px; }
+button, select, input[type="text"] { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 5px 10px; }
+button { cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--ink-2); }
+button:disabled, select:disabled, input:disabled { opacity: 0.5; cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+code { font: 12px ui-monospace, "Cascadia Code", Consolas, monospace; }
+.top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 18px 24px 8px; flex-wrap: wrap; }
+.sub { color: var(--ink-2); margin: 2px 0 0; max-width: 760px; }
+.top-right { display: flex; gap: 10px; align-items: center; }
+.badge { border-radius: 999px; padding: 3px 12px; font-size: 13px; font-weight: 600; border: 1px solid var(--axis); color: var(--ink); }
+.badge.live { background: var(--s1); border-color: var(--s1); color: #ffffff; }
+.tabs { display: flex; gap: 4px; padding: 0 24px; border-bottom: 1px solid var(--grid); }
+.tabs button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 12px; color: var(--ink-2); }
+.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--s1); font-weight: 600; }
+main { padding: 16px 24px 32px; }
+.tab { display: none; }
+.tab.active { display: block; }
+.banner { background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--s1); border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; }
+.layout { display: grid; grid-template-columns: 270px minmax(300px, 1fr) 360px; gap: 14px; align-items: start; }
+@media (max-width: 1180px) { .layout { grid-template-columns: 1fr; } }
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+.controls label { display: block; margin: 0 0 10px; color: var(--ink-2); }
+.controls label select, .controls label input[type="range"] { display: block; width: 100%; margin-top: 4px; }
+.controls label.check { display: flex; gap: 8px; align-items: center; color: var(--ink); }
+.drop { border: 1.5px dashed var(--axis); border-radius: 8px; padding: 14px; text-align: center; color: var(--ink-2); }
+.drop.over { border-color: var(--s1); background: var(--accent-wash); }
+.file-btn { color: var(--s1); cursor: pointer; text-decoration: underline; }
+.samples { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.samples.four { grid-template-columns: repeat(4, 1fr); }
+.group-label { color: var(--ink-2); font-size: 12px; margin: 10px 0 4px; }
+.samples button { padding: 0; border-radius: 6px; overflow: hidden; line-height: 0; border: 2px solid transparent; }
+.samples button.active { border-color: var(--s1); }
+.samples canvas { width: 100%; height: auto; display: block; }
+.hint { color: var(--ink-2); font-size: 13px; }
+.row { display: flex; gap: 6px; }
+.row input { flex: 1; min-width: 0; }
+.steps { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0 0 12px; }
+.steps button { display: flex; align-items: center; gap: 6px; padding: 4px 10px 4px 4px; border-radius: 999px; font-size: 13px; }
+.steps .num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--grid); color: var(--ink); font-size: 12px; font-weight: 600; }
+.steps button.active { border-color: var(--s1); }
+.steps button.active .num { background: var(--s1); color: #ffffff; }
+.steps button.skipped { color: var(--ink-2); text-decoration: line-through; }
+.stage-wrap { display: flex; justify-content: center; }
+#stage { width: 100%; max-width: 560px; aspect-ratio: 1; border-radius: 8px; background: var(--page); cursor: crosshair; }
+.step-nav { display: flex; justify-content: center; gap: 8px; margin-top: 12px; }
+.shape { display: inline-block; font: 12px ui-monospace, "Cascadia Code", Consolas, monospace; background: var(--page); border: 1px solid var(--border); border-radius: 6px; padding: 2px 8px; margin-bottom: 8px; }
+.detail h2 { font-size: 18px; margin: 4px 0 2px; }
+.source { color: var(--ink-2); font-size: 12px; margin-bottom: 10px; }
+.chip { display: inline-block; font-size: 11px; font-weight: 600; border-radius: 999px; padding: 1px 8px; margin-left: 6px; border: 1px solid var(--axis); color: var(--ink-2); vertical-align: 1px; }
+.chip.live { border-color: var(--s1); color: var(--ink); }
+.plain { background: var(--accent-wash); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+.plain strong { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-2); margin-bottom: 2px; }
+.minis { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 10px 0; }
+.mini { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.mini canvas { border-radius: 6px; border: 1px solid var(--border); }
+.mini figcaption { font-size: 12px; color: var(--ink-2); text-align: center; max-width: 130px; }
+.mini.pick { cursor: pointer; }
+.mini.selected canvas { outline: 2px solid var(--s1); outline-offset: 1px; }
+.op { font-size: 22px; color: var(--ink-2); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink-2); align-items: center; margin: 6px 0; }
+.legend .key { display: inline-flex; align-items: center; gap: 6px; }
+.legend .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.legend .sq { width: 12px; height: 12px; border-radius: 2px; display: inline-block; border: 1px solid var(--border); }
+.gradient { width: 140px; height: 10px; border-radius: 3px; background: linear-gradient(to right, var(--div-neg), var(--div-mid), var(--div-pos)); }
+.gradient.seq { background: linear-gradient(to right, var(--seq-lo), var(--seq-hi)); }
+.gradient.cam { background: linear-gradient(to right, rgba(251, 179, 21, 0), var(--cam-lo), var(--cam-hi)); }
+.big-number { font-size: 26px; font-weight: 600; }
+.bars { display: grid; grid-template-columns: minmax(90px, auto) 1fr auto; gap: 6px 10px; align-items: center; margin: 8px 0; }
+.bar-track { height: 14px; position: relative; }
+.bar { position: absolute; left: 0; top: 0; bottom: 0; background: var(--s1); border-radius: 0 4px 4px 0; min-width: 2px; }
+.bar-val { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--ink); }
+.bar-name { font-size: 13px; }
+.tooltip { position: fixed; z-index: 10; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px; font-size: 12px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15); max-width: 320px; }
+.cards { display: grid; grid-template-columns: 1fr; gap: 14px; max-width: 920px; }
+.card h2 { margin: 0 0 2px; }
+.card .sub2 { color: var(--ink-2); font-size: 13px; margin-bottom: 6px; }
+.card svg { width: 100%; height: auto; display: block; }
+.card svg text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+.tick { fill: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.row-label { fill: var(--ink); font-size: 13px; }
+.value { fill: var(--ink); font-size: 12px; font-weight: 600; }
+.delta { fill: var(--ink-2); font-size: 12px; }
+.foot { color: var(--ink-2); font-size: 12px; margin-top: 6px; }
+.table-toggle { font-size: 12px; padding: 2px 8px; margin-top: 6px; }
+.data-table { border-collapse: collapse; font-size: 13px; margin-top: 8px; width: 100%; font-variant-numeric: tabular-nums; }
+.data-table th, .data-table td { border-bottom: 1px solid var(--grid); padding: 4px 8px; text-align: right; }
+.data-table th:first-child, .data-table td:first-child { text-align: left; }
+.figures figure { margin: 0 0 22px; }
+.figures img { max-width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--border); background: #ffffff; }
+.figures figcaption { color: var(--ink-2); font-size: 13px; margin-top: 4px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>SwinCNN simulator</h1>
+    <p class="sub">A step-by-step walk through SwinCNN (patch-wise CNN guidance for Swin Transformer), its reported
+      results and its figures. Pick a photo, then step through the model.</p>
+  </div>
+  <div class="top-right">
+    <span id="mode-badge" class="badge">Simulation</span>
+    <button id="theme-btn" type="button">Dark theme</button>
+  </div>
+</header>
+<nav class="tabs" role="tablist" aria-label="Sections">
+  <button type="button" role="tab" data-tab="pipeline" aria-selected="true">Pipeline</button>
+  <button type="button" role="tab" data-tab="results" aria-selected="false">Reported results</button>
+  <button type="button" role="tab" data-tab="figures" aria-selected="false">Figures</button>
+</nav>
+<main>
+  <section id="tab-pipeline" class="tab active" role="tabpanel">
+    <div id="banner" class="banner"></div>
+    <div class="layout">
+      <aside class="panel controls">
+        <h2>1. Choose a photo</h2>
+        <div id="drop" class="drop">Drop a photo here or <label class="file-btn">choose a file<input id="file" type="file" accept="image/*" hidden></label></div>
+        <p class="group-label">Birds, dogs and flowers: one photo per dataset (Fig. 7)</p>
+        <div id="samples-datasets" class="samples four" aria-label="One sample photo per dataset"></div>
+        <p class="group-label">Look-alike birds from CUB-200-2011 (Fig. 3)</p>
+        <div id="samples" class="samples" aria-label="Look-alike bird photos"></div>
+
+        <h2>2. Configure the model</h2>
+        <label>Dataset (sets the number of classes)
+          <select id="cfg-dataset">
+            <option value="cub">CUB-200-2011 (200 classes)</option>
+            <option value="nabirds">NA-Birds (555 classes)</option>
+            <option value="dogs">Stanford Dogs (120 classes)</option>
+            <option value="flowers">Flowers-102 (102 classes)</option>
+          </select>
+        </label>
+        <label>Backbone
+          <select id="cfg-backbone">
+            <option value="swin_l">Swin-L (12×12×1536)</option>
+            <option value="swin_b">Swin-B (12×12×1024)</option>
+            <option value="vit_b">ViT-B/16 (24×24×768)</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" id="cfg-patch" checked> Patch-wise module</label>
+        <label class="check"><input type="checkbox" id="cfg-conv" checked> Fusion conv (3×3, stride 2)</label>
+        <label>Head conv padding
+          <select id="cfg-pad">
+            <option value="0">0 (as in models/swin_cnn.py)</option>
+            <option value="1">1</option>
+          </select>
+        </label>
+        <label>Top-k class maps: <strong id="k-val">50</strong>
+          <input type="range" id="cfg-k" min="1" max="200" value="50">
+        </label>
+        <label class="check"><input type="checkbox" id="cfg-values"> Show values in the cells</label>
+
+        <h2>3. Trained model (optional)</h2>
+        <p class="hint">Run <code>python simulation/server.py --checkpoint best_model.pth</code> and connect to see real
+          predictions, maps and Grad-CAM.</p>
+        <div class="row"><input id="api-url" type="text" spellcheck="false" aria-label="Server address"><button id="api-connect" type="button">Connect</button></div>
+        <p id="api-status" class="hint" style="margin-top:6px" role="status"></p>
+      </aside>
+
+      <div class="panel">
+        <ol id="steps" class="steps"></ol>
+        <div class="stage-wrap"><canvas id="stage" width="768" height="768" aria-label="Current step of the model, drawn on the photo"></canvas></div>
+        <div class="step-nav">
+          <button id="prev" type="button">← Previous</button>
+          <button id="play" type="button">Play</button>
+          <button id="next" type="button">Next →</button>
+        </div>
+      </div>
+
+      <div class="panel detail" aria-live="polite">
+        <span id="step-shape" class="shape"></span>
+        <h2 id="step-title"></h2>
+        <div id="step-source" class="source"></div>
+        <div id="step-body"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-results" class="tab" role="tabpanel">
+    <div class="banner">Numbers reported in the final project presentation. They were obtained with the original training
+      code, which picked the checkpoint by its test accuracy, before the training fixes in this repository; a rerun of
+      the current code will not give exactly these values.</div>
+    <div class="cards">
+      <div class="panel card" id="chart-datasets"></div>
+      <div class="panel card" id="chart-ablation"></div>
+      <div class="panel card" id="chart-categories"></div>
+    </div>
+  </section>
+
+  <section id="tab-figures" class="tab figures" role="tabpanel">
+    <figure>
+      <img src="../figures/architecture.jpg" alt="SwinCNN architecture: patch-wise feature representation, Swin Transformer feature extraction, fusion block and classification">
+      <figcaption>Proposed architecture (Fig. 4). L<sub>C</sub>: classification loss, L<sub>P</sub>: patch representation loss,
+        L<sub>A</sub>: alignment loss.</figcaption>
+    </figure>
+    <figure>
+      <img src="../figures/patch_maps_gradcam.jpg" alt="Input images, patch-wise feature maps and Grad-CAM on CUB-200-2011">
+      <figcaption>Input images, patch-wise feature maps and Grad-CAM of the trained model on CUB-200-2011 (Fig. 5).</figcaption>
+    </figure>
+    <figure>
+      <img src="../figures/gradcam_comparison.jpg" alt="Grad-CAM of the baseline and of SwinCNN on four datasets">
+      <figcaption>Grad-CAM of the baseline (labeled Swin-B in the figure) and of SwinCNN on four datasets (Fig. 6).</figcaption>
+    </figure>
+  </section>
+</main>
+<div id="tooltip" class="tooltip" hidden></div>
+
+<script src="samples.js"></script>
+<script>
+"use strict";
+
+// ------------------------------------------------------------------ constants
+const IN = 384, RESIZE = 510, S = 2, W = IN * S;   // model input, resize, stage scale (canvas is 768 px)
+const DATASETS = {
+  cub: { name: "CUB-200-2011", classes: 200 },
+  nabirds: { name: "NA-Birds", classes: 555 },
+  dogs: { name: "Stanford Dogs", classes: 120 },
+  flowers: { name: "Oxford Flowers-102", classes: 102 },
+};
+const BACKBONES = {
+  swin_l: { name: "Swin-L", channels: 1536, stride: 32, vit: false },
+  swin_b: { name: "Swin-B", channels: 1024, stride: 32, vit: false },
+  vit_b: { name: "ViT-B/16", channels: 768, stride: 16, vit: true },
+};
+// One photo per dataset (figures/dataset_examples, embedded by samples.js); choosing one also selects its dataset
+const DATASET_SAMPLES = [
+  { id: "cub", name: "Bird (CUB-200-2011)" },
+  { id: "nabirds", name: "Bird (NA-Birds)" },
+  { id: "dogs", name: "Dog (Stanford Dogs)" },
+  { id: "flowers", name: "Flowers (Oxford Flowers-102)" },
+];
+// Crops of the six look-alike photos in figures/fine_grained_examples.jpg (embedded by samples.js)
+const SAMPLE_CROPS = [
+  { id: "brewer", name: "Brewer Blackbird", x: 30, y: 65, s: 294 },
+  { id: "rusty", name: "Rusty Blackbird", x: 30, y: 386, s: 294 },
+  { id: "song", name: "Song Sparrow", x: 361, y: 66, s: 292 },
+  { id: "savannah", name: "Savannah Sparrow", x: 361, y: 386, s: 292 },
+  { id: "albatross", name: "Black-footed Albatross", x: 689, y: 66, s: 292 },
+  { id: "albatross-flight", name: "Black-footed Albatross (in flight)", x: 690, y: 386, s: 292 },
+];
+
+const state = {
+  cfg: { dataset: "cub", backbone: "swin_l", patch: true, conv: true, pad: 0, k: 50 },
+  showValues: false,
+  step: 0,
+  sel: 0,           // selected class map in the "patch-wise CNN" step
+  input: null,      // { big: 510 canvas, crop: 384 canvas, data: ImageData, label }
+  sim: null,        // simulated tensors for the current photo and configuration
+  live: null,       // /api/predict response for the current photo
+  api: { url: "", info: null },
+  hover: null,      // [row, col] under the pointer on the stage
+  hoverOut: null,   // [i, j] under the pointer on the head-conv output grid
+  playing: null,
+  zoom: null,       // canvas of the zoomed patch in the "patch grid" step
+};
+
+// ------------------------------------------------------------------ small helpers
+const $ = (sel) => document.querySelector(sel);
+function el(tag, attrs = {}, ...children) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v;
+    else if (k === "text") e.textContent = v;
+    else if (k === "html") e.innerHTML = v;
+    else e.setAttribute(k, v);
+  }
+  for (const c of children) e.append(c);
+  return e;
+}
+const SVGNS = "http://www.w3.org/2000/svg";
+function svgEl(tag, attrs = {}, text) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+const resolve = (x) => (typeof x === "function" ? x() : x);
+const num = (v, d = 3) => v.toFixed(d).replace("-", "−");
+const pct = (p) => `${(p * 100).toFixed(1)}%`;
+const prettyName = (n) => String(n).replace(/^\d+\./, "").replace(/_/g, " ");
+function mean(a) { let s = 0; for (const v of a) s += v; return s / a.length; }
+function maxAbs(a) { let m = 0; for (const v of a) m = Math.max(m, Math.abs(v)); return m || 1; }
+function minmax(a) { let lo = Infinity, hi = -Infinity; for (const v of a) { if (v < lo) lo = v; if (v > hi) hi = v; } return [lo, hi]; }
+function norm01(a) { const [lo, hi] = minmax(a); const d = hi - lo || 1; return Float32Array.from(a, (v) => (v - lo) / d); }
+function zscore(a) {
+  const m = mean(a);
+  let sd = 0; for (const v of a) sd += (v - m) ** 2;
+  sd = Math.sqrt(sd / a.length) || 1;
+  return Float32Array.from(a, (v) => (v - m) / sd);
+}
+function mulberry32(seed) {
+  return function () {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function gaussian(rand) { let u = 0; while (u === 0) u = rand(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rand()); }
+function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+function hexToRgb(h) {
+  h = h.replace("#", "");
+  if (h.length === 3) h = h.split("").map((c) => c + c).join("");
+  const n = parseInt(h, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function mix(a, b, t) { return [0, 1, 2].map((i) => Math.round(a[i] + (b[i] - a[i]) * t)); }
+function palette() {
+  return {
+    mid: hexToRgb(cssVar("--div-mid")), pos: hexToRgb(cssVar("--div-pos")), neg: hexToRgb(cssVar("--div-neg")),
+    seqLo: hexToRgb(cssVar("--seq-lo")), seqHi: hexToRgb(cssVar("--seq-hi")),
+    camLo: hexToRgb(cssVar("--cam-lo")), camHi: hexToRgb(cssVar("--cam-hi")),
+  };
+}
+
+// ------------------------------------------------------------------ model geometry
+const live = () => state.live !== null;
+const connected = () => !!(state.api.info && state.api.info.model);
+const g = () => (live() ? state.live.grid : IN / BACKBONES[state.cfg.backbone].stride);
+const patchPx = () => IN / g();
+const channels = () => BACKBONES[state.cfg.backbone].channels;
+function classes() {
+  if (connected() && state.api.info.config.num_classes) return state.api.info.config.num_classes;
+  return DATASETS[state.cfg.dataset].classes;
+}
+const topK = () => Math.min(state.cfg.k, classes());
+function convInfo(G, pad) {
+  const O = Math.floor((G + 2 * pad - 3) / 2) + 1;
+  const reads = new Int32Array(G * G);
+  for (let i = 0; i < O; i++) for (let j = 0; j < O; j++)
+    for (let dr = 0; dr < 3; dr++) for (let dc = 0; dc < 3; dc++) {
+      const r = 2 * i - pad + dr, c = 2 * j - pad + dc;
+      if (r >= 0 && r < G && c >= 0 && c < G) reads[r * G + c]++;
+    }
+  let unread = 0; for (const v of reads) if (v === 0) unread++;
+  return { O, reads, unread };
+}
+function windowOf(i, j, G, pad) {
+  const r0 = 2 * i - pad, c0 = 2 * j - pad;
+  return { r0: Math.max(0, r0), r1: Math.min(G - 1, r0 + 2), c0: Math.max(0, c0), c1: Math.min(G - 1, c0 + 2) };
+}
+
+// ------------------------------------------------------------------ simulation
+// Stand-ins for what the trained network would compute, derived from the photo itself:
+// per-patch colour contrast against the border (background), edge energy and a weak centre prior.
+function patchFeatures(data, G) {
+  const P = IN / G, px = data.data, n = G * G;
+  const L = new Float32Array(IN * IN);
+  for (let i = 0; i < IN * IN; i++) L[i] = (0.299 * px[4 * i] + 0.587 * px[4 * i + 1] + 0.114 * px[4 * i + 2]) / 255;
+  const rgb = Array.from({ length: n }, () => [0, 0, 0]);
+  const texture = new Float32Array(n);
+  for (let y = 0; y < IN; y++) for (let x = 0; x < IN; x++) {
+    const p = Math.floor(y / P) * G + Math.floor(x / P), i = y * IN + x;
+    rgb[p][0] += px[4 * i]; rgb[p][1] += px[4 * i + 1]; rgb[p][2] += px[4 * i + 2];
+    if (x + 1 < IN) texture[p] += Math.abs(L[i + 1] - L[i]);
+    if (y + 1 < IN) texture[p] += Math.abs(L[i + IN] - L[i]);
+  }
+  for (const c of rgb) for (let j = 0; j < 3; j++) c[j] /= P * P * 255;
+  const bg = [0, 0, 0]; let nb = 0;
+  for (let r = 0; r < G; r++) for (let c = 0; c < G; c++) {
+    if (r === 0 || c === 0 || r === G - 1 || c === G - 1) { for (let j = 0; j < 3; j++) bg[j] += rgb[r * G + c][j]; nb++; }
+  }
+  for (let j = 0; j < 3; j++) bg[j] /= nb;
+  const contrast = Float32Array.from(rgb, (v) => Math.hypot(v[0] - bg[0], v[1] - bg[1], v[2] - bg[2]));
+  const center = new Float32Array(n);
+  for (let r = 0; r < G; r++) for (let c = 0; c < G; c++) {
+    const dy = (r + 0.5) / G - 0.5, dx = (c + 0.5) / G - 0.5;
+    center[r * G + c] = Math.exp(-(dx * dx + dy * dy) / (2 * 0.3 * 0.3));
+  }
+  const k = norm01(contrast), t = norm01(texture);
+  const saliency = norm01(Float32Array.from(k, (v, i) => 0.55 * v + 0.3 * t[i] + 0.15 * center[i]));
+  const meanRGB = [0, 1, 2].map((j) => rgb.reduce((s, v) => s + v[j], 0) / n);
+  return { rgb, meanRGB, saliency };
+}
+
+function simulate() {
+  const G = IN / BACKBONES[state.cfg.backbone].stride, n = G * G, C = DATASETS[state.cfg.dataset].classes;
+  const k = Math.min(state.cfg.k, C);
+  const f = patchFeatures(state.input.data, G);
+  const z = zscore(f.saliency);
+  const rand = mulberry32(20261217);
+  const classMaps = new Array(C), logits = new Float32Array(C);
+  for (let c = 0; c < C; c++) {
+    const alpha = 0.4 + 0.6 * rand(), bias = 0.3 * gaussian(rand), gamma = 0.8 * rand();
+    const u = [gaussian(rand), gaussian(rand), gaussian(rand)], un = Math.hypot(u[0], u[1], u[2]) || 1;
+    const m = new Float32Array(n);
+    for (let p = 0; p < n; p++) {
+      const d = f.rgb[p];
+      const colour = ((d[0] - f.meanRGB[0]) * u[0] + (d[1] - f.meanRGB[1]) * u[1] + (d[2] - f.meanRGB[2]) * u[2]) / un;
+      m[p] = 0.8 * alpha * z[p] + bias + 2 * gamma * colour + 0.35 * gaussian(rand);
+    }
+    classMaps[c] = m;
+    logits[c] = mean(m);
+  }
+  const order = Array.from(logits.keys()).sort((a, b) => logits[b] - logits[a]);
+  const cnnMap = new Float32Array(n);
+  for (const c of order.slice(0, k)) for (let p = 0; p < n; p++) cnnMap[p] += classMaps[c][p] / k;
+  for (let p = 0; p < n; p++) cnnMap[p] = Math.tanh(cnnMap[p]);
+  const fMean = new Float32Array(n);   // stand-in for the channel mean of the backbone features
+  for (let r = 0; r < G; r++) for (let c = 0; c < G; c++) {
+    let s = 0, cnt = 0;
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      const rr = r + dr, cc = c + dc;
+      if (rr >= 0 && rr < G && cc >= 0 && cc < G) { s += z[rr * G + cc]; cnt++; }
+    }
+    fMean[r * G + c] = 0.8 * s / cnt - 0.1 + 0.15 * gaussian(rand);
+  }
+  const swinMap = Float32Array.from(fMean, (v) => Math.tanh(v));
+  const fused = state.cfg.patch ? Float32Array.from(fMean, (v, p) => v + cnnMap[p]) : fMean;
+  let mse = 0; for (let p = 0; p < n; p++) mse += (cnnMap[p] - swinMap[p]) ** 2;
+  return { G, C, k, classMaps, logits, order, cnnMap, fMean, swinMap, fused, mse: mse / n };
+}
+
+// The maps shown: outputs of the trained model when available, otherwise the simulation.
+function tensors() {
+  if (!live()) return { source: "sim", ...state.sim };
+  const L = state.live, flat = (m) => Float32Array.from(m.flat());
+  const fMean = flat(L.feat_mean);
+  const out = { source: "live", G: L.grid, fMean, swinMap: Float32Array.from(fMean, (v) => Math.tanh(v)), fused: fMean, cam: flat(L.cam) };
+  if (L.cnn_map) {
+    out.cnnMap = flat(L.cnn_map);
+    out.fused = Float32Array.from(fMean, (v, p) => v + out.cnnMap[p]);
+    out.mse = L.align_mse;
+  }
+  return out;
+}
+
+function classMapList() {
+  if (live()) {
+    const L = state.live;
+    return (L.class_maps || []).map((m, i) => ({
+      values: Float32Array.from(m.flat()), label: prettyName(L.cnn_top5[i].name), note: `p = ${pct(L.cnn_top5[i].prob)}`,
+    }));
+  }
+  const sim = state.sim;
+  return sim.order.slice(0, 6).map((c, i) => ({ values: sim.classMaps[c], label: `class #${c + 1}`, note: `rank ${i + 1}` }));
+}
+function mapsRange(maps) { return Math.max(...maps.map((m) => maxAbs(m.values))); }
+
+// ------------------------------------------------------------------ drawing
+function heatCanvas(values, G, scheme, range, P, fade) {
+  const off = document.createElement("canvas");
+  off.width = off.height = G;
+  const ctx = off.getContext("2d"), img = ctx.createImageData(G, G);
+  for (let p = 0; p < G * G; p++) {
+    const v = values[p];
+    let rgb, a = 255;
+    if (scheme === "div") {
+      const t = Math.max(-1, Math.min(1, v / range));
+      rgb = t >= 0 ? mix(P.mid, P.pos, t) : mix(P.mid, P.neg, -t);
+      if (fade) { rgb = t >= 0 ? P.pos : P.neg; a = Math.round(255 * 0.78 * Math.abs(t) ** 0.75); }
+    } else if (scheme === "seq") {
+      const t = Math.max(0, Math.min(1, (v - range[0]) / ((range[1] - range[0]) || 1)));
+      rgb = mix(P.seqLo, P.seqHi, t);
+      if (fade) { rgb = P.seqHi; a = Math.round(255 * 0.78 * t ** 0.75); }
+    } else {   // "cam": warm overlay whose opacity grows with the value
+      const t = Math.max(0, Math.min(1, v));
+      rgb = mix(P.camLo, P.camHi, t);
+      a = Math.round(255 * 0.85 * t);
+    }
+    img.data[4 * p] = rgb[0]; img.data[4 * p + 1] = rgb[1]; img.data[4 * p + 2] = rgb[2]; img.data[4 * p + 3] = a;
+  }
+  ctx.putImageData(img, 0, 0);
+  return off;
+}
+function drawHeat(ctx, values, G, opts = {}) {
+  const { scheme = "div", range = scheme === "div" ? maxAbs(values) : [0, 1], alpha = 1, smooth = false, size = W, fade = false } = opts;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.imageSmoothingEnabled = smooth;
+  if (smooth) ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(heatCanvas(values, G, scheme, range, palette(), fade), 0, 0, G, G, 0, 0, size, size);
+  ctx.restore();
+}
+function drawPhoto(ctx, wash = 0, size = W) {
+  ctx.drawImage(state.input.crop, 0, 0, size, size);
+  if (wash) { ctx.save(); ctx.globalAlpha = wash; ctx.fillStyle = cssVar("--surface"); ctx.fillRect(0, 0, size, size); ctx.restore(); }
+}
+function gridLines(ctx, G, color, width) {
+  const s = W / G;
+  ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath();
+  for (let i = 1; i < G; i++) { ctx.moveTo(i * s, 0); ctx.lineTo(i * s, W); ctx.moveTo(0, i * s); ctx.lineTo(W, i * s); }
+  ctx.stroke(); ctx.restore();
+}
+function outlineRect(ctx, r0, c0, r1, c1, G, color, width, dash) {
+  const s = W / G;
+  ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = width; if (dash) ctx.setLineDash(dash);
+  ctx.strokeRect(c0 * s + width / 2, r0 * s + width / 2, (c1 - c0 + 1) * s - width, (r1 - r0 + 1) * s - width);
+  ctx.restore();
+}
+function hoverOutline(ctx, G = g()) {
+  if (!state.hover) return;
+  const [r, c] = state.hover;
+  outlineRect(ctx, r, c, r, c, G, "#ffffff", 7);
+  outlineRect(ctx, r, c, r, c, G, "#191919", 3);
+}
+function drawValues(ctx, values, G) {
+  if (!state.showValues || G > 12) return;
+  const s = W / G;
+  ctx.save();
+  ctx.font = `600 ${Math.round(s * 0.27)}px system-ui, sans-serif`;
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.lineWidth = 4; ctx.strokeStyle = cssVar("--surface"); ctx.fillStyle = cssVar("--ink");
+  for (let r = 0; r < G; r++) for (let c = 0; c < G; c++) {
+    const t = num(values[r * G + c], 2);
+    ctx.strokeText(t, (c + 0.5) * s, (r + 0.5) * s); ctx.fillText(t, (c + 0.5) * s, (r + 0.5) * s);
+  }
+  ctx.restore();
+}
+function stageMessage(ctx, lines) {
+  ctx.save();
+  ctx.font = "600 30px system-ui, sans-serif";
+  const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 60, h = lines.length * 44 + 36;
+  ctx.fillStyle = cssVar("--surface"); ctx.globalAlpha = 0.94;
+  roundRect(ctx, (W - w) / 2, (W - h) / 2, w, h, 16); ctx.fill();
+  ctx.globalAlpha = 1; ctx.fillStyle = cssVar("--ink"); ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  lines.forEach((l, i) => { ctx.font = i === 0 ? "600 30px system-ui, sans-serif" : "26px system-ui, sans-serif"; ctx.fillText(l, W / 2, (W - h) / 2 + 40 + i * 44); });
+  ctx.restore();
+}
+function pill(ctx, text) {
+  ctx.save();
+  ctx.font = "600 26px system-ui, sans-serif";
+  const w = ctx.measureText(text).width + 40;
+  ctx.fillStyle = cssVar("--surface"); ctx.globalAlpha = 0.94;
+  roundRect(ctx, (W - w) / 2, W - 70, w, 48, 24); ctx.fill();
+  ctx.globalAlpha = 1; ctx.fillStyle = cssVar("--ink"); ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(text, W / 2, W - 46);
+  ctx.restore();
+}
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function miniMap(values, G, { scheme = "div", range, caption = "", size = 112, photo = false, smooth = false } = {}) {
+  const cv = el("canvas", { width: size * 2, height: size * 2 });
+  cv.style.width = cv.style.height = `${size}px`;
+  const ctx = cv.getContext("2d");
+  if (photo) ctx.drawImage(state.input.crop, 0, 0, size * 2, size * 2);
+  drawHeat(ctx, values, G, { scheme, range, smooth, size: size * 2, fade: photo });
+  const fig = el("figure", { class: "mini" }, cv);
+  if (caption) fig.append(el("figcaption", { text: caption }));
+  return fig;
+}
+function divLegend(lo = "−1", hi = "+1", note = "negative · 0 · positive") {
+  return el("div", { class: "legend" }, el("span", { text: lo }), el("span", { class: "gradient" }), el("span", { text: hi }), el("span", { text: note }));
+}
+function seqLegend(lo, hi, cls = "seq") {
+  return el("div", { class: "legend" }, el("span", { text: lo }), el("span", { class: `gradient ${cls}` }), el("span", { text: hi }));
+}
+function probBars(items) {
+  const wrap = el("div", { class: "bars" });
+  for (const it of items) {
+    const bar = el("span", { class: "bar" });
+    bar.style.width = `${Math.max(0.5, it.prob * 100).toFixed(1)}%`;
+    wrap.append(el("span", { class: "bar-name", text: prettyName(it.name) }), el("span", { class: "bar-track" }, bar), el("span", { class: "bar-val", text: pct(it.prob) }));
+  }
+  return wrap;
+}
+
+// ------------------------------------------------------------------ steps
+const NEEDS_PATCH = ["Skipped in this configuration", "--no-patch-module: no patch-wise branch"];
+const SIM_STEPS = new Set(["cnn", "aux", "topk", "backbone", "align", "fusion"]);
+
+const STEPS = [
+  {
+    id: "input", short: "Photo", title: "Input and preprocessing",
+    source: "datasets/common.py · build_transform",
+    shape: () => "photo → 510×510×3 → 384×384×3",
+    plain: "The photo is stretched to 510 × 510 pixels and the middle 384 × 384 is cut out. During training a random part is cut out instead, sometimes mirrored, so the model sees more variety.",
+    tech: "Resize((510, 510)) ignores the aspect ratio. Test images use CenterCrop(384); training images use RandomCrop(384), a horizontal flip, and blur and sharpness changes with p = 0.1 each, then ImageNet normalization. Solid square: the test crop. Dashed square: one possible training crop.",
+    stage(ctx) {
+      ctx.drawImage(state.input.big, 0, 0, W, W);
+      const k = W / RESIZE, off = (RESIZE - IN) / 2;
+      for (const [x, y, dash] of [[off, off, null], [20, 100, [18, 12]]]) {
+        ctx.save();
+        if (dash) ctx.setLineDash(dash);
+        ctx.lineWidth = 7; ctx.strokeStyle = "#ffffff"; ctx.strokeRect(x * k, y * k, IN * k, IN * k);
+        ctx.lineWidth = 3; ctx.strokeStyle = "#191919"; ctx.strokeRect(x * k, y * k, IN * k, IN * k);
+        ctx.restore();
+      }
+    },
+    detail() {
+      const cv = el("canvas", { width: 224, height: 224 });
+      cv.style.width = cv.style.height = "112px";
+      cv.getContext("2d").drawImage(state.input.crop, 0, 0, 224, 224);
+      return [el("div", { class: "minis" }, el("figure", { class: "mini" }, cv, el("figcaption", { text: `Test crop: ${state.input.label}` })))];
+    },
+  },
+  {
+    id: "patches", short: "Squares", title: "Patch grid",
+    source: "models/cnn.py · conv1, kernel size = stride = backbone stride",
+    shape: () => `${g()}×${g()} patches of ${patchPx()}×${patchPx()} px`,
+    plain: "The photo is cut into a grid of small squares. In the next step each square is judged on its own.",
+    tech: () => `The first convolution of the patch CNN has kernel size and stride ${patchPx()}, the total stride of the backbone. Each output cell therefore sees exactly one ${patchPx()}×${patchPx()} patch, and the ${g()}×${g()} grid matches the backbone feature map cell for cell. Hover over the photo to inspect a patch.`,
+    stage(ctx) { drawPhoto(ctx); gridLines(ctx, g(), "rgba(255,255,255,0.85)", 2); hoverOutline(ctx); },
+    detail() {
+      state.zoom = el("canvas", { width: 256, height: 256 });
+      state.zoom.style.width = state.zoom.style.height = "128px";
+      state.zoom.style.imageRendering = "pixelated";
+      const cap = el("figcaption", { id: "zoom-cap" });
+      const fig = el("figure", { class: "mini" }, state.zoom, cap);
+      const G = g();
+      drawZoom(state.hover || [Math.floor(G / 2), Math.floor(G / 2)]);
+      return [el("div", { class: "minis" }, fig)];
+    },
+    onHover(r, c) { drawZoom([r, c]); },
+    hover: (r, c) => { const P = patchPx(); return `Patch (${r}, ${c}): pixel rows ${r * P}–${(r + 1) * P - 1}, columns ${c * P}–${(c + 1) * P - 1}`; },
+  },
+  {
+    id: "cnn", short: "Scores", needs: "patch", title: "Patch-wise CNN",
+    source: "models/cnn.py · conv1 → ReLU → conv2 (1×1)",
+    shape: () => `M_cnn: ${classes()}×${g()}×${g()}`,
+    plain: "A small CNN gives every square one score per class: does this square look like a Song Sparrow? Like a Rusty Blackbird? The result is one map per class. Blue squares speak for the class, red squares against it.",
+    tech: () => `conv1 (3 → ${classes()}, ${patchPx()}×${patchPx()}, stride ${patchPx()}) → ReLU → conv2 (1×1, ${classes()} → ${classes()}). M_cnn holds one ${g()}×${g()} map per class. Below are the maps of the highest-scoring classes; click one to show it on the photo.`,
+    stage(ctx) {
+      const maps = classMapList(), m = maps[Math.min(state.sel, maps.length - 1)];
+      drawPhoto(ctx, 0.15);
+      drawHeat(ctx, m.values, g(), { range: mapsRange(maps), fade: true });
+      gridLines(ctx, g(), "rgba(255,255,255,0.3)", 1);
+      drawValues(ctx, m.values, g()); hoverOutline(ctx);
+    },
+    detail() {
+      const maps = classMapList(), range = mapsRange(maps), wrap = el("div", { class: "minis" });
+      maps.forEach((m, i) => {
+        const fig = miniMap(m.values, g(), { range, caption: `${m.label} (${m.note})`, size: 92 });
+        fig.classList.add("pick");
+        if (i === state.sel) fig.classList.add("selected");
+        fig.tabIndex = 0;
+        fig.setAttribute("role", "button");
+        const pick = () => { state.sel = i; render(); };
+        fig.addEventListener("click", pick);
+        fig.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+        wrap.append(fig);
+      });
+      return [wrap, divLegend(num(-range, 1), num(range, 1), "against · 0 · for the class")];
+    },
+    hover: (r, c) => { const maps = classMapList(), m = maps[Math.min(state.sel, maps.length - 1)]; return `${m.label}, cell (${r}, ${c}): ${num(m.values[r * g() + c])}`; },
+  },
+  {
+    id: "aux", short: "CNN guess", needs: "patch", title: "Auxiliary head (loss L_P)",
+    source: "models/swin_cnn.py · global average pooling of M_cnn",
+    shape: () => `${classes()} logits`,
+    plain: "Averaging each class map over all squares gives the CNN's own guess for the whole photo. During training this guess is checked against the true class (loss L_P), which teaches the CNN which squares matter.",
+    tech: () => `Global average pooling turns M_cnn into ${classes()} logits. L_P = cross-entropy(CNN logits, label); the softmax is applied inside the loss. The same ranking decides which class maps are kept in the next step.`,
+    stage(ctx) {
+      const maps = classMapList(), m = maps[Math.min(state.sel, maps.length - 1)];
+      drawHeat(ctx, m.values, g(), { range: mapsRange(maps) });
+      drawValues(ctx, m.values, g()); hoverOutline(ctx);
+      pill(ctx, `${m.label}: average of ${g() * g()} cells = ${num(mean(m.values))}`);
+    },
+    detail() {
+      if (live()) return [el("p", { text: "CNN head, top 5 classes (trained model):" }), probBars(state.live.cnn_top5)];
+      return [rankStrip(), el("p", { class: "hint", text: `Simulated scores of all ${classes()} classes, sorted. The ${topK()} highest (blue) are kept for the next step. The scores come from the stand-in maps, so no class names are shown: the simulation does not know any species.` })];
+    },
+    hover: (r, c) => { const maps = classMapList(), m = maps[Math.min(state.sel, maps.length - 1)]; return `${m.label}, cell (${r}, ${c}): ${num(m.values[r * g() + c])}`; },
+  },
+  {
+    id: "topk", short: "Where to look", needs: "patch", title: "Top-k average and tanh",
+    source: "models/swin_cnn.py · torch.topk, mean over the selected maps, tanh",
+    shape: () => `A_cnn: ${g()}×${g()}`,
+    plain: "The maps of the most likely classes are averaged into one ‘where to look’ map. Squares that matter for the likely classes stand out.",
+    tech: () => live()
+      ? `torch.topk keeps the k = ${topK()} classes with the highest logits; their maps are averaged and passed through tanh, giving A_cnn in [−1, 1].`
+      : `torch.topk keeps the k = ${topK()} classes with the highest logits; their maps are averaged and passed through tanh, giving A_cnn in [−1, 1]. Try the top-k slider: a single map is noisy, and averaging many maps smooths it.`,
+    stage(ctx) { const T = tensors(); drawPhoto(ctx, 0.15); drawHeat(ctx, T.cnnMap, g(), { range: 1, fade: true }); drawValues(ctx, T.cnnMap, g()); hoverOutline(ctx); },
+    detail() {
+      const T = tensors(), [lo, hi] = minmax(T.cnnMap);
+      return [el("div", { class: "minis" }, miniMap(T.cnnMap, g(), { range: 1, caption: "A_cnn" })), divLegend(),
+        el("p", { class: "hint", text: `min ${num(lo)}, max ${num(hi)}, mean ${num(mean(T.cnnMap))}` })];
+    },
+    hover: (r, c) => `A_cnn (${r}, ${c}) = ${num(tensors().cnnMap[r * g() + c])}`,
+  },
+  {
+    id: "backbone", short: "Whole photo", title: "Backbone feature map",
+    source: () => (BACKBONES[state.cfg.backbone].vit ? "models/vit.py · patch tokens of the last block" : "models/swin.py · last Swin stage"),
+    shape: () => `F: ${channels()}×${g()}×${g()}`,
+    plain: "In parallel, the Swin Transformer reads the whole photo at once. For every square it produces a long list of numbers that describe it in the context of the whole picture. The map shows a one-number summary per square.",
+    tech: () => (BACKBONES[state.cfg.backbone].vit
+      ? `ViT-B/16 returns 576 patch tokens with ${channels()} channels; without the class token they form F on the ${g()}×${g()} grid.`
+      : `The last Swin stage returns F with ${channels()} channels on the ${g()}×${g()} grid (channels-last, permuted to channels-first).`)
+      + " A_swin = tanh(channel mean of F) summarizes each cell; it is used by the alignment loss.",
+    stage(ctx) { const T = tensors(); drawPhoto(ctx, 0.15); drawHeat(ctx, T.swinMap, g(), { range: 1, fade: true }); drawValues(ctx, T.swinMap, g()); hoverOutline(ctx); },
+    detail() { const T = tensors(); return [el("div", { class: "minis" }, miniMap(T.swinMap, g(), { range: 1, caption: "A_swin" })), divLegend()]; },
+    hover: (r, c) => `A_swin (${r}, ${c}) = ${num(tensors().swinMap[r * g() + c])}`,
+  },
+  {
+    id: "align", short: "Agree", needs: "patch", title: "Alignment loss (L_A)",
+    source: "train.py · compute_loss, MSELoss",
+    shape: () => `mean of ${g() * g()} squared differences`,
+    plain: "During training, a third check compares the two maps and nudges them to agree on where the informative parts of the photo are. Brighter squares disagree more.",
+    tech: () => `L_A = mean over the ${g() * g()} cells of (A_cnn − A_swin)². Neither map is detached, so the gradient of L_A reaches both branches.`,
+    stage(ctx) {
+      const T = tensors(), d2 = Float32Array.from(T.cnnMap, (v, p) => (v - T.swinMap[p]) ** 2);
+      drawPhoto(ctx, 0.15);
+      drawHeat(ctx, d2, g(), { scheme: "seq", range: [0, Math.max(...d2) || 1], fade: true });
+      drawValues(ctx, d2, g()); hoverOutline(ctx);
+    },
+    detail() {
+      const T = tensors(), d2 = Float32Array.from(T.cnnMap, (v, p) => (v - T.swinMap[p]) ** 2);
+      return [el("div", { class: "minis" }, miniMap(T.cnnMap, g(), { range: 1, caption: "A_cnn" }), el("span", { class: "op", text: "vs" }), miniMap(T.swinMap, g(), { range: 1, caption: "A_swin" })),
+        el("div", { class: "big-number", text: `L_A = ${num(T.mse, 4)}` }), seqLegend("0", num(Math.max(...d2), 2)),
+        el("p", { class: "hint", text: "Shading on the stage: squared difference per cell." })];
+    },
+    hover: (r, c) => { const T = tensors(), p = r * g() + c; return `A_cnn ${num(T.cnnMap[p])}, A_swin ${num(T.swinMap[p])}, squared difference ${num((T.cnnMap[p] - T.swinMap[p]) ** 2, 4)}`; },
+  },
+  {
+    id: "fusion", short: "Combine", needs: "patch", title: "Fusion by addition",
+    source: "models/swin_cnn.py · fused = F + A_cnn (broadcast)",
+    shape: () => `${channels()}×${g()}×${g()}`,
+    plain: "The ‘where to look’ map is added to the Swin description, square by square, so the squares the CNN found useful count for more.",
+    tech: () => `A_cnn is broadcast over all ${channels()} channels and added to F. The channel mean of the sum is mean(F) + A_cnn, shown below; the stage shows it on the photo.`,
+    stage(ctx) { const T = tensors(); drawPhoto(ctx, 0.15); drawHeat(ctx, T.fused, g(), { fade: true }); drawValues(ctx, T.fused, g()); hoverOutline(ctx); },
+    detail() {
+      const T = tensors(), r = Math.max(maxAbs(T.fMean), maxAbs(T.fused));
+      return [el("div", { class: "minis" },
+        miniMap(T.fMean, g(), { range: r, caption: "mean(F)", size: 84 }), el("span", { class: "op", text: "+" }),
+        miniMap(T.cnnMap, g(), { range: r, caption: "A_cnn", size: 84 }), el("span", { class: "op", text: "=" }),
+        miniMap(T.fused, g(), { range: r, caption: "mean(F + A)", size: 84 })), divLegend(num(-r, 1), num(r, 1))];
+    },
+    hover: (r, c) => { const T = tensors(), p = r * g() + c; return `mean(F) ${num(T.fMean[p])} + A_cnn ${num(T.cnnMap[p])} = ${num(T.fused[p])}`; },
+  },
+  {
+    id: "conv", short: "Mix", needs: "conv", title: "Head convolution (3×3, stride 2)",
+    source: "models/swin_cnn.py · out_conv",
+    shape: () => `${channels()}×${convInfo(g(), state.cfg.pad).O}×${convInfo(g(), state.cfg.pad).O}`,
+    plain: "A 3 × 3 filter slides over the combined map, two squares at a time, and mixes each square with its neighbours. Without padding it never reaches the last row and column of squares.",
+    tech: () => {
+      const G = g(), { O, unread } = convInfo(G, state.cfg.pad);
+      return `out_conv: ${channels()} → ${channels()} channels, 3×3, stride 2, padding ${state.cfg.pad}: ${G}×${G} → ${O}×${O}. `
+        + (unread ? `${unread} of ${G * G} cells (the last row and column) are never read.` : "Every cell is read.")
+        + " Hover over a cell to see which windows read it, or over the output grid below to see its window.";
+    },
+    stage(ctx) {
+      const G = g(), { O, reads } = convInfo(G, state.cfg.pad), s = W / G;
+      const colours = { 1: cssVar("--reads-1"), 2: cssVar("--reads-2"), 4: cssVar("--reads-4") };
+      drawPhoto(ctx, 0.55);
+      ctx.save();
+      for (let r = 0; r < G; r++) for (let c = 0; c < G; c++) {
+        const n = reads[r * G + c];
+        if (n === 0) {
+          ctx.fillStyle = cssVar("--critical"); ctx.globalAlpha = 0.25; ctx.fillRect(c * s, r * s, s, s);
+          ctx.globalAlpha = 0.9; ctx.strokeStyle = cssVar("--critical"); ctx.lineWidth = 2; ctx.beginPath();
+          for (let t = -s; t < s; t += 12) { ctx.moveTo(c * s + Math.max(0, t), r * s + Math.max(0, -t)); ctx.lineTo(c * s + Math.min(s, s + t), r * s + Math.min(s, s - t)); }
+          ctx.stroke();
+        } else { ctx.globalAlpha = 0.7; ctx.fillStyle = colours[n] || colours[4]; ctx.fillRect(c * s, r * s, s, s); }
+      }
+      ctx.restore();
+      gridLines(ctx, G, cssVar("--surface"), 2);
+      if (state.hoverOut) {
+        const w = windowOf(state.hoverOut[0], state.hoverOut[1], G, state.cfg.pad);
+        outlineRect(ctx, w.r0, w.c0, w.r1, w.c1, G, "#ffffff", 8);
+        outlineRect(ctx, w.r0, w.c0, w.r1, w.c1, G, "#191919", 4);
+      } else if (state.hover) {
+        const [r, c] = state.hover;
+        for (let i = 0; i < O; i++) for (let j = 0; j < O; j++) {
+          const w = windowOf(i, j, G, state.cfg.pad);
+          if (r >= w.r0 && r <= w.r1 && c >= w.c0 && c <= w.c1) outlineRect(ctx, w.r0, w.c0, w.r1, w.c1, G, "#191919", 3, [12, 8]);
+        }
+        hoverOutline(ctx);
+      }
+    },
+    detail() {
+      const G = g(), { O } = convInfo(G, state.cfg.pad), size = 200;
+      const cv = el("canvas", { width: size * 2, height: size * 2 });
+      cv.style.width = cv.style.height = `${size}px`;
+      cv.style.cursor = "crosshair";
+      drawOutGrid(cv, O);
+      cv.addEventListener("mousemove", (e) => {
+        const rect = cv.getBoundingClientRect();
+        const i = Math.floor((e.clientY - rect.top) / rect.height * O), j = Math.floor((e.clientX - rect.left) / rect.width * O);
+        if (i < 0 || j < 0 || i >= O || j >= O) return;
+        state.hoverOut = [i, j]; drawOutGrid(cv, O); renderStage();
+        const w = windowOf(i, j, G, state.cfg.pad);
+        showTip(e, `Output (${i}, ${j}) reads input rows ${w.r0}–${w.r1}, columns ${w.c0}–${w.c1}`);
+      });
+      cv.addEventListener("mouseleave", () => { state.hoverOut = null; drawOutGrid(cv, O); renderStage(); hideTip(); });
+      const key = (cls, text) => el("span", { class: "key" }, el("span", { class: "sq", style: `background: var(${cls})` }), el("span", { text }));
+      return [el("div", { class: "minis" }, el("figure", { class: "mini" }, cv, el("figcaption", { text: `Output grid ${O}×${O}` }))),
+        el("div", { class: "legend" }, key("--critical", "⚠ never read"), key("--reads-1", "1 window"), key("--reads-2", "2 windows"), key("--reads-4", "4 windows"))];
+    },
+    hover: (r, c) => {
+      const G = g(), n = convInfo(G, state.cfg.pad).reads[r * G + c];
+      return n ? `Cell (${r}, ${c}) is read by ${n} window${n > 1 ? "s" : ""}` : `Cell (${r}, ${c}) is never read (padding 0)`;
+    },
+  },
+  {
+    id: "classify", short: "Decide", title: "Classifier (loss L_C)",
+    source: "models/swin_cnn.py · global average pooling → Linear",
+    shape: () => `${channels()} → ${classes()} logits`,
+    plain: "Everything is averaged into one description of the photo, and a last layer gives one score per class. The highest score is the answer. Grad-CAM shows which parts of the photo drove that answer.",
+    tech: () => {
+      const O = state.cfg.conv ? convInfo(g(), state.cfg.pad).O : g();
+      return `Global average pooling over the ${O}×${O} map gives a ${channels()}-dimensional vector; Linear(${channels()}, ${classes()}) gives the class logits. Training minimizes L = L_C + L_P + L_A with L_C = cross-entropy(logits, label)${state.cfg.patch ? "" : " (only L_C without the patch-wise module)"}.`;
+    },
+    stage(ctx) {
+      if (live()) { const T = tensors(); drawPhoto(ctx); drawHeat(ctx, T.cam, T.G, { scheme: "cam", smooth: true }); return; }
+      drawPhoto(ctx, 0.6);
+      stageMessage(ctx, ["The answer needs the trained weights", "Connect simulation/server.py with a", "checkpoint to see predictions and Grad-CAM"]);
+    },
+    detail() {
+      if (live()) {
+        return [el("p", { text: "Main head, top 5 classes (trained model):" }), probBars(state.live.top5), seqLegend("low", "high", "cam"),
+          el("p", { class: "hint", text: "Stage: Grad-CAM of the predicted class on the backbone feature map." })];
+      }
+      return [el("p", { class: "hint", text: "The simulation does not predict a class: without the trained weights any answer would be made up." })];
+    },
+    hover: (r, c) => (live() ? `Grad-CAM (${r}, ${c}) = ${num(tensors().cam[r * g() + c], 2)}` : null),
+  },
+];
+
+function stepEnabled(step) {
+  if (step.needs === "patch" && !state.cfg.patch) return false;
+  if (step.needs === "conv" && !state.cfg.conv) return false;
+  return true;
+}
+function drawZoom([r, c]) {
+  if (!state.zoom || !state.input) return;
+  const P = patchPx(), ctx = state.zoom.getContext("2d");
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(state.input.crop, c * P, r * P, P, P, 0, 0, 256, 256);
+  const cap = document.getElementById("zoom-cap");
+  if (cap) cap.textContent = `Patch (${r}, ${c}), ${P}×${P} px`;
+}
+function drawOutGrid(cv, O) {
+  const ctx = cv.getContext("2d"), size = cv.width, s = size / O;
+  ctx.clearRect(0, 0, size, size);
+  ctx.fillStyle = cssVar("--reads-2"); ctx.fillRect(0, 0, size, size);
+  ctx.strokeStyle = cssVar("--surface"); ctx.lineWidth = 2; ctx.beginPath();
+  for (let i = 1; i < O; i++) { ctx.moveTo(i * s, 0); ctx.lineTo(i * s, size); ctx.moveTo(0, i * s); ctx.lineTo(size, i * s); }
+  ctx.stroke();
+  if (state.hoverOut) {
+    const [i, j] = state.hoverOut;
+    ctx.lineWidth = 5; ctx.strokeStyle = "#191919"; ctx.strokeRect(j * s + 2.5, i * s + 2.5, s - 5, s - 5);
+  }
+}
+function rankStrip() {
+  const sim = state.sim, C = sim.C, k = topK(), Wd = 320, H = 110, mid = 55;
+  const ranked = sim.order.map((c) => sim.logits[c]), m = maxAbs(ranked), bw = Wd / C;
+  const svg = svgEl("svg", { viewBox: `0 0 ${Wd} ${H}`, role: "img", "aria-label": `Simulated scores of ${C} classes, the top ${k} highlighted` });
+  ranked.forEach((v, i) => {
+    const h = Math.abs(v) / m * (mid - 6);
+    svg.append(svgEl("rect", { x: i * bw, y: v >= 0 ? mid - h : mid, width: Math.max(bw - (bw > 3 ? 1 : 0), 0.4), height: Math.max(h, 0.5), style: `fill: var(${i < k ? "--s1" : "--axis"})` }));
+  });
+  svg.append(svgEl("line", { x1: 0, x2: Wd, y1: mid, y2: mid, style: "stroke: var(--ink-2); stroke-width: 1" }));
+  const fig = el("figure", { class: "mini", style: "align-items: stretch; margin: 8px 0" });
+  fig.append(svg, el("figcaption", { text: `${C} classes sorted by score · blue: top ${k}` }));
+  fig.querySelector("svg").style.width = "100%";
+  return fig;
+}
+
+// ------------------------------------------------------------------ rendering
+function renderSteps() {
+  const ol = $("#steps");
+  ol.replaceChildren();
+  STEPS.forEach((s, i) => {
+    const b = el("button", { type: "button", class: (i === state.step ? "active " : "") + (stepEnabled(s) ? "" : "skipped"), title: s.title },
+      el("span", { class: "num", text: String(i + 1) }), el("span", { text: s.short }));
+    if (i === state.step) b.setAttribute("aria-current", "step");
+    b.addEventListener("click", () => goStep(i));
+    ol.append(el("li", {}, b));
+  });
+}
+function renderStage() {
+  const ctx = $("#stage").getContext("2d");
+  ctx.clearRect(0, 0, W, W);
+  ctx.fillStyle = cssVar("--page"); ctx.fillRect(0, 0, W, W);
+  if (!state.input) { stageMessage(ctx, ["Choose a sample or drop a photo"]); return; }
+  const step = STEPS[state.step];
+  if (!stepEnabled(step)) {
+    drawPhoto(ctx, 0.6);
+    stageMessage(ctx, step.needs === "patch" ? NEEDS_PATCH : ["Skipped in this configuration", "--no-fusion-conv: pooling reads the map directly"]);
+    return;
+  }
+  step.stage(ctx);
+}
+function renderDetail() {
+  const step = STEPS[state.step];
+  $("#step-title").textContent = `${state.step + 1}. ${step.title}`;
+  $("#step-shape").textContent = resolve(step.shape);
+  const src = $("#step-source");
+  src.replaceChildren(el("span", { text: resolve(step.source) }));
+  if (state.input && stepEnabled(step) && SIM_STEPS.has(step.id)) src.append(el("span", { class: live() ? "chip live" : "chip", text: live() ? "trained model" : "simulated values" }));
+  if (step.id === "classify" && live()) src.append(el("span", { class: "chip live", text: "trained model" }));
+  const body = $("#step-body");
+  body.replaceChildren(el("div", { class: "plain" }, el("strong", { text: "In plain words" }), el("span", { text: step.plain })), el("p", { text: resolve(step.tech) }));
+  state.zoom = null;
+  if (!state.input) return;
+  if (!stepEnabled(step)) { body.append(el("p", { class: "hint", text: "This step is switched off in the configuration (ablation)." })); return; }
+  if (step.detail) for (const node of step.detail()) body.append(node);
+}
+function renderBanner() {
+  const b = $("#banner"), badge = $("#mode-badge");
+  if (live()) {
+    const info = state.api.info;
+    b.textContent = `Trained model: maps, predictions and Grad-CAM come from ${info.checkpoint}${info.epoch ? ` (epoch ${info.epoch})` : ""}. Steps without a stored map (the patch grid, the head convolution) show the model's structure.`;
+    badge.textContent = "Trained model"; badge.className = "badge live";
+  } else {
+    b.textContent = "Simulation: the trained weights are not loaded. Tensor shapes and every operation follow models/swin_cnn.py, but the class maps and the backbone map are stand-ins computed from the photo's colours and edges. They show how the model computes, not what it has learned. Start simulation/server.py with a checkpoint to see the trained model.";
+    badge.textContent = "Simulation"; badge.className = "badge";
+  }
+}
+function render() { renderSteps(); renderStage(); renderDetail(); renderBanner(); }
+function goStep(i) {
+  state.step = Math.max(0, Math.min(STEPS.length - 1, i));
+  state.hover = null; state.hoverOut = null; hideTip();
+  render();
+}
+function recompute() { if (state.input) state.sim = simulate(); }
+
+// ------------------------------------------------------------------ tooltip
+const tip = $("#tooltip");
+function showTip(e, text) { tip.textContent = text; tip.hidden = false; moveTip(e); }
+function moveTip(e) {
+  const pad = 14, r = tip.getBoundingClientRect();
+  let x = e.clientX + pad, y = e.clientY + pad;
+  if (x + r.width > innerWidth - 8) x = e.clientX - r.width - pad;
+  if (y + r.height > innerHeight - 8) y = e.clientY - r.height - pad;
+  tip.style.left = `${x}px`; tip.style.top = `${y}px`;
+}
+function hideTip() { tip.hidden = true; }
+
+// ------------------------------------------------------------------ input
+function setInput(source, label) {
+  const big = el("canvas", { width: RESIZE, height: RESIZE }), b = big.getContext("2d");
+  b.imageSmoothingEnabled = true; b.imageSmoothingQuality = "high";
+  b.drawImage(source, 0, 0, RESIZE, RESIZE);
+  const crop = el("canvas", { width: IN, height: IN }), cctx = crop.getContext("2d"), off = (RESIZE - IN) / 2;
+  cctx.drawImage(big, off, off, IN, IN, 0, 0, IN, IN);
+  state.input = { big, crop, data: cctx.getImageData(0, 0, IN, IN), label };
+  state.live = null; state.sel = 0; state.hover = null;
+  recompute();
+  render();
+  if (connected()) runLive();
+}
+function loadImage(src) {
+  return new Promise((ok, fail) => { const img = new Image(); img.onload = () => ok(img); img.onerror = () => fail(new Error("could not read the image")); img.src = src; });
+}
+function readFile(file) {
+  if (!file || !file.type.startsWith("image/")) return;
+  const fr = new FileReader();
+  fr.onload = async () => {
+    try { setInput(await loadImage(fr.result), file.name); document.querySelectorAll(".samples button").forEach((x) => x.classList.remove("active")); }
+    catch (e) { alert(`Could not open ${file.name}: ${e.message}`); }
+  };
+  fr.readAsDataURL(file);
+}
+// A sample button. rect: square of the image to use (look-alike sheet); null: the whole photo, centre square as thumbnail.
+function addSample(box, name, dataset, image, rect) {
+  const w = image.naturalWidth || image.width, h = image.naturalHeight || image.height, m = Math.min(w, h);
+  const t = rect || { x: (w - m) / 2, y: (h - m) / 2, s: m };
+  const thumb = el("canvas", { width: 144, height: 144 });
+  thumb.getContext("2d").drawImage(image, t.x, t.y, t.s, t.s, 0, 0, 144, 144);
+  const btn = el("button", { type: "button", title: name, "aria-label": `Sample: ${name}` }, thumb);
+  btn.addEventListener("click", () => {
+    let source = image;
+    if (rect) {
+      source = el("canvas", { width: rect.s, height: rect.s });
+      source.getContext("2d").drawImage(image, rect.x, rect.y, rect.s, rect.s, 0, 0, rect.s, rect.s);
+    }
+    document.querySelectorAll(".samples button").forEach((x) => x.classList.remove("active"));
+    btn.classList.add("active");
+    if (!connected()) { state.cfg.dataset = dataset; syncControls(); }
+    setInput(source, name);
+  });
+  box.append(btn);
+  return btn;
+}
+async function setupSamples(initial) {
+  const buttons = {}, photos = window.SWINCNN_DATASET_PHOTOS || {};
+  for (const d of DATASET_SAMPLES) {
+    if (photos[d.id]) buttons[d.id] = addSample($("#samples-datasets"), d.name, d.id, await loadImage(photos[d.id]), null);
+  }
+  if (window.SWINCNN_SAMPLE_SHEET) {
+    const sheet = await loadImage(window.SWINCNN_SAMPLE_SHEET);
+    for (const s of SAMPLE_CROPS) buttons[s.id] = addSample($("#samples"), s.name, "cub", sheet, s);
+  }
+  const first = buttons[initial] || buttons.song || Object.values(buttons)[0];
+  if (first) first.click();
+  else $("#samples").replaceChildren(el("p", { class: "hint", text: "samples.js not found: drop a photo instead." }));
+}
+
+// ------------------------------------------------------------------ configuration
+function syncControls() {
+  const c = state.cfg;
+  $("#cfg-dataset").value = c.dataset; $("#cfg-backbone").value = c.backbone;
+  $("#cfg-patch").checked = c.patch; $("#cfg-conv").checked = c.conv; $("#cfg-pad").value = String(c.pad);
+  const k = $("#cfg-k"); k.max = String(classes()); k.value = String(topK()); $("#k-val").textContent = String(topK());
+  k.disabled = !c.patch || connected();
+}
+function lockControls(locked) {
+  for (const id of ["#cfg-dataset", "#cfg-backbone", "#cfg-patch", "#cfg-conv", "#cfg-pad"]) $(id).disabled = locked;
+  syncControls();
+}
+function onConfigChange() {
+  const c = state.cfg;
+  c.dataset = $("#cfg-dataset").value; c.backbone = $("#cfg-backbone").value;
+  c.patch = $("#cfg-patch").checked; c.conv = $("#cfg-conv").checked; c.pad = Number($("#cfg-pad").value);
+  c.k = Math.min(Number($("#cfg-k").value), classes());
+  syncControls(); recompute(); render();
+}
+
+// ------------------------------------------------------------------ trained model (simulation/server.py)
+function setStatus(t) { $("#api-status").textContent = t; }
+async function connect() {
+  const url = $("#api-url").value.trim().replace(/\/+$/, "");
+  state.api.url = url; state.api.info = null; state.live = null;
+  setStatus(`Connecting to ${url}…`);
+  try {
+    const r = await fetch(`${url}/api/info`);
+    const info = await r.json();
+    if (!info.model) { lockControls(false); setStatus("Connected, but the server has no checkpoint. Start it with --checkpoint to use the trained model."); render(); return; }
+    state.api.info = info;
+    const c = info.config || {};
+    if (DATASETS[c.dataset]) state.cfg.dataset = c.dataset;
+    if (BACKBONES[c.backbone]) state.cfg.backbone = c.backbone;
+    state.cfg.patch = c.use_patch_module !== false; state.cfg.conv = c.use_fusion_conv !== false;
+    state.cfg.k = c.top_k || 50; state.cfg.pad = 0;
+    lockControls(true);
+    const names = info.class_names ? "" : " Class names unknown (start the server with --data-root to show them).";
+    setStatus(`Connected: ${info.checkpoint}, ${DATASETS[c.dataset] ? DATASETS[c.dataset].name : c.dataset}, ${BACKBONES[c.backbone] ? BACKBONES[c.backbone].name : c.backbone}. The configuration now follows the checkpoint.${names}`);
+    recompute();
+    if (state.input) await runLive(); else render();
+  } catch (e) {
+    lockControls(false);
+    setStatus(`Could not reach ${url} (${e.message}). Is simulation/server.py running?`);
+    render();
+  }
+}
+async function runLive() {
+  setStatus("Running the trained model…");
+  try {
+    const r = await fetch(`${state.api.url}/api/predict`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ image: state.input.big.toDataURL("image/png") }),
+    });
+    const out = await r.json();
+    if (!r.ok) throw new Error(out.error || r.statusText);
+    state.live = out;
+    setStatus(`Trained model: top class ${prettyName(out.top5[0].name)} (${pct(out.top5[0].prob)}).`);
+  } catch (e) {
+    state.live = null;
+    setStatus(`Model request failed: ${e.message}`);
+  }
+  render();
+}
+
+// ------------------------------------------------------------------ reported results (charts)
+const REPORTED = {
+  datasets: [
+    { name: "CUB-200-2011", ours: 92.3, prev: 91.8, by: "CAP, IELT, MP-FGVC" },
+    { name: "Stanford Dogs", ours: 93.2, prev: 91.8, by: "IELT" },
+    { name: "NA-Birds", ours: 91.8, prev: 91.5, by: "FFVT" },
+    { name: "Oxford Flowers-102", ours: 99.6, prev: 99.6, by: "IELT" },
+  ],
+  ablation: [
+    { name: "Backbone only", swin: 91.9, vit: 90.3 },
+    { name: "+ patch module, addition", swin: 91.6, vit: 90.15 },
+    { name: "+ fusion conv (full model)", swin: 92.3, vit: 91.0 },
+  ],
+  categories: [
+    { name: "Flycatcher", n: 207, base: [88.08, 82.13, 85.0], ours: [89.55, 86.96, 88.24] },
+    { name: "Gull", n: 229, base: [74.57, 75.55, 75.05], ours: [76.19, 76.86, 76.52] },
+    { name: "Sparrow", n: 615, base: [90.89, 90.89, 90.89], ours: [91.49, 90.89, 91.19] },
+    { name: "Tern", n: 209, base: [80.38, 80.38, 80.38], ours: [78.57, 78.95, 78.76] },
+    { name: "Vireo", n: 199, base: [93.94, 93.47, 93.7], ours: [94.44, 93.97, 94.21] },
+    { name: "Warbler", n: 740, base: [94.09, 94.73, 94.41], ours: [94.08, 94.46, 94.27] },
+    { name: "Wren", n: 210, base: [93.66, 91.43, 92.53], ours: [94.23, 93.33, 93.78] },
+    { name: "Average", n: 344, base: [87.94, 86.94, 87.42], ours: [88.36, 87.92, 88.14] },
+  ],
+};
+
+function dotPlot(card, spec) {
+  card.append(el("h2", { text: spec.title }), el("div", { class: "sub2", text: spec.subtitle }));
+  if (spec.series.length > 1) {
+    card.append(el("div", { class: "legend" }, ...spec.series.map((s) =>
+      el("span", { class: "key" }, el("span", { class: "dot", style: `background: var(${s.color})` }), el("span", { text: s.name })))));
+  }
+  const Wd = 760, rowH = 40, top = 30, left = spec.left || 200, right = 74, H = top + spec.rows.length * rowH + 6;
+  const [d0, d1] = spec.domain, x = (v) => left + (v - d0) / (d1 - d0) * (Wd - left - right);
+  const svg = svgEl("svg", { viewBox: `0 0 ${Wd} ${H}`, role: "img", "aria-label": spec.title });
+  const decimals = spec.step < 1 ? 1 : 0;
+  for (let t = d0; t <= d1 + 1e-9; t += spec.step) {
+    svg.append(svgEl("line", { x1: x(t), x2: x(t), y1: top - 4, y2: H - 4, style: "stroke: var(--grid); stroke-width: 1" }));
+    svg.append(svgEl("text", { x: x(t), y: top - 12, "text-anchor": "middle", class: "tick" }, t.toFixed(decimals)));
+  }
+  spec.rows.forEach((row, i) => {
+    const cy = top + i * rowH + rowH / 2, vals = spec.series.map((s) => row.values[s.key]);
+    svg.append(svgEl("text", { x: left - 12, y: cy + 4, "text-anchor": "end", class: "row-label" }, row.label));
+    if (vals.length > 1) svg.append(svgEl("line", { x1: x(Math.min(...vals)), x2: x(Math.max(...vals)), y1: cy, y2: cy, style: "stroke: var(--axis); stroke-width: 2" }));
+    for (const s of spec.series) {
+      const v = row.values[s.key];
+      svg.append(svgEl("circle", { cx: x(v), cy, r: 5, style: `fill: var(${s.color}); stroke: var(--surface); stroke-width: 2` }));
+    }
+    for (const s of spec.series) {
+      if (spec.label && spec.label(row, s.key)) svg.append(svgEl("text", { x: x(row.values[s.key]), y: cy - 10, "text-anchor": "middle", class: "value" }, row.values[s.key].toFixed(spec.digits)));
+    }
+    for (const s of spec.series) {
+      const hit = svgEl("circle", { cx: x(row.values[s.key]), cy, r: 12, style: "fill: transparent; cursor: default", tabindex: "0" });
+      const text = spec.tip(row, s);
+      hit.setAttribute("aria-label", text);
+      hit.addEventListener("mouseenter", (e) => showTip(e, text));
+      hit.addEventListener("mousemove", moveTip);
+      hit.addEventListener("mouseleave", hideTip);
+      hit.addEventListener("focus", () => { const b = hit.getBoundingClientRect(); showTip({ clientX: b.right, clientY: b.top }, text); });
+      hit.addEventListener("blur", hideTip);
+      svg.append(hit);
+    }
+    const d = spec.delta && spec.delta(row);
+    if (d) svg.append(svgEl("text", { x: Wd - right + 12, y: cy + 4, class: "delta" }, d));
+  });
+  card.append(svg, el("div", { class: "foot", text: spec.foot }));
+  const table = el("table", { class: "data-table", hidden: "" });
+  table.append(el("thead", {}, el("tr", {}, ...spec.table.head.map((h) => el("th", { text: h })))));
+  const tb = el("tbody");
+  for (const r of spec.table.rows) tb.append(el("tr", {}, ...r.map((c) => el("td", { text: String(c) }))));
+  table.append(tb);
+  const btn = el("button", { type: "button", class: "table-toggle", text: "Show table", "aria-expanded": "false" });
+  btn.addEventListener("click", () => {
+    const show = table.hidden; table.hidden = !show;
+    btn.textContent = show ? "Hide table" : "Show table"; btn.setAttribute("aria-expanded", String(show));
+  });
+  card.append(btn, table);
+}
+function signed(d, digits) { return d === 0 ? "tie" : `${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(digits)}`; }
+
+function renderResults() {
+  const R = REPORTED;
+  dotPlot($("#chart-datasets"), {
+    title: "SwinCNN vs. the best previous result",
+    subtitle: "Top-1 accuracy (%) on each test split. The axis starts at 88.",
+    series: [{ key: "prev", name: "Best previous result", color: "--s2" }, { key: "ours", name: "SwinCNN", color: "--s1" }],
+    rows: R.datasets.map((d) => ({ label: d.name, values: { ours: d.ours, prev: d.prev }, by: d.by })),
+    domain: [88, 100], step: 2, digits: 1, left: 150,
+    label: (row, key) => key === "ours",
+    delta: (row) => signed(Math.round((row.values.ours - row.values.prev) * 10) / 10, 1),
+    tip: (row, s) => (s.key === "ours" ? `${row.label}: SwinCNN ${row.values.ours.toFixed(1)}%` : `${row.label}: best previous ${row.values.prev.toFixed(1)}% (${row.by})`),
+    foot: "Right column: SwinCNN minus the best previous result, in points. Best previous: highest value in the presentation's comparison table.",
+    table: { head: ["Dataset", "Best previous (method)", "SwinCNN", "Difference"], rows: R.datasets.map((d) => [d.name, `${d.prev.toFixed(1)} (${d.by})`, d.ours.toFixed(1), signed(Math.round((d.ours - d.prev) * 10) / 10, 1)]) },
+  });
+  dotPlot($("#chart-ablation"), {
+    title: "Ablation on CUB-200-2011",
+    subtitle: "Top-1 accuracy (%) as parts of the model are added. The axis starts at 89.5.",
+    series: [{ key: "swin", name: "Swin backbone", color: "--s1" }, { key: "vit", name: "ViT backbone", color: "--s3" }],
+    rows: R.ablation.map((a) => ({ label: a.name, values: { swin: a.swin, vit: a.vit } })),
+    domain: [89.5, 92.5], step: 0.5, digits: 2, left: 200,
+    label: (row) => row.label.startsWith("+ fusion"),
+    tip: (row, s) => `${row.label}, ${s.name}: ${row.values[s.key].toFixed(2)}%`,
+    foot: "Gain of the full model over the backbone alone: +0.40 points with Swin, +0.70 with ViT. The patch module without the fusion conv is slightly below the backbone alone on both.",
+    table: { head: ["Configuration", "Swin", "ViT"], rows: R.ablation.map((a) => [a.name, a.swin.toFixed(2), a.vit.toFixed(2)]) },
+  });
+  dotPlot($("#chart-categories"), {
+    title: "F1 per bird category on CUB-200-2011",
+    subtitle: "Baseline vs. SwinCNN, F1 (%) on the test images of each generic category. The axis starts at 72.",
+    series: [{ key: "base", name: "Baseline", color: "--s2" }, { key: "ours", name: "SwinCNN", color: "--s1" }],
+    rows: R.categories.map((c) => ({ label: c.name, values: { base: c.base[2], ours: c.ours[2] }, c })),
+    domain: [72, 96], step: 4, digits: 2, left: 110,
+    label: (row, key) => key === "ours" && row.label === "Average",
+    delta: (row) => signed(Math.round((row.values.ours - row.values.base) * 100) / 100, 2),
+    tip: (row, s) => { const v = row.c[s.key]; return `${row.label} (${row.c.n} images), ${s.name}: precision ${v[0].toFixed(2)}, recall ${v[1].toFixed(2)}, F1 ${v[2].toFixed(2)}`; },
+    foot: "Right column: change in F1, in points. SwinCNN improves five of the seven categories; Tern and Warbler drop. Average: unweighted mean of the seven categories.",
+    table: { head: ["Category", "Images", "P base", "P SwinCNN", "R base", "R SwinCNN", "F1 base", "F1 SwinCNN"], rows: R.categories.map((c) => [c.name, c.n, c.base[0].toFixed(2), c.ours[0].toFixed(2), c.base[1].toFixed(2), c.ours[1].toFixed(2), c.base[2].toFixed(2), c.ours[2].toFixed(2)]) },
+  });
+}
+
+// ------------------------------------------------------------------ wiring
+function selectTab(name) {
+  document.querySelectorAll(".tabs button").forEach((x) => x.setAttribute("aria-selected", String(x.dataset.tab === name)));
+  document.querySelectorAll(".tab").forEach((p) => p.classList.toggle("active", p.id === `tab-${name}`));
+  hideTip();
+}
+function setupTabs() {
+  document.querySelectorAll(".tabs button").forEach((t) => t.addEventListener("click", () => selectTab(t.dataset.tab)));
+}
+function setupTheme() {
+  const btn = $("#theme-btn"), media = matchMedia("(prefers-color-scheme: dark)");
+  const isDark = () => (document.documentElement.dataset.theme || (media.matches ? "dark" : "light")) === "dark";
+  const label = () => { btn.textContent = isDark() ? "Light theme" : "Dark theme"; };
+  btn.addEventListener("click", () => { document.documentElement.dataset.theme = isDark() ? "light" : "dark"; label(); render(); });
+  media.addEventListener("change", () => { label(); render(); });
+  label();
+}
+function setupStage() {
+  const stage = $("#stage");
+  stage.addEventListener("mousemove", (e) => {
+    const step = STEPS[state.step];
+    if (!state.input || step.id === "input" || !stepEnabled(step)) { hideTip(); return; }
+    const rect = stage.getBoundingClientRect(), G = g();
+    const c = Math.floor((e.clientX - rect.left) / rect.width * G), r = Math.floor((e.clientY - rect.top) / rect.height * G);
+    if (r < 0 || c < 0 || r >= G || c >= G) return;
+    if (!state.hover || state.hover[0] !== r || state.hover[1] !== c) {
+      state.hover = [r, c];
+      renderStage();
+      if (step.onHover) step.onHover(r, c);
+    }
+    const text = step.hover ? step.hover(r, c) : null;
+    if (text) showTip(e, text); else hideTip();
+  });
+  stage.addEventListener("mouseleave", () => { state.hover = null; renderStage(); hideTip(); });
+}
+function setupControls() {
+  for (const id of ["#cfg-dataset", "#cfg-backbone", "#cfg-patch", "#cfg-conv", "#cfg-pad"]) $(id).addEventListener("change", onConfigChange);
+  $("#cfg-k").addEventListener("input", onConfigChange);
+  $("#cfg-values").addEventListener("change", (e) => { state.showValues = e.target.checked; renderStage(); });
+  $("#prev").addEventListener("click", () => goStep(state.step - 1));
+  $("#next").addEventListener("click", () => goStep(state.step + 1));
+  $("#play").addEventListener("click", togglePlay);
+  document.addEventListener("keydown", (e) => {
+    if (e.target.closest("input, select, textarea")) return;
+    if (e.key === "ArrowRight") goStep(state.step + 1);
+    if (e.key === "ArrowLeft") goStep(state.step - 1);
+  });
+  $("#file").addEventListener("change", (e) => readFile(e.target.files[0]));
+  const drop = $("#drop");
+  drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); readFile(e.dataTransfer.files[0]); });
+  const served = location.protocol.startsWith("http");
+  $("#api-url").value = served ? location.origin : "http://127.0.0.1:8765";
+  $("#api-connect").addEventListener("click", connect);
+  return served;
+}
+function togglePlay() {
+  const btn = $("#play");
+  if (state.playing) { clearInterval(state.playing); state.playing = null; btn.textContent = "Play"; return; }
+  if (state.step >= STEPS.length - 1) goStep(0);
+  btn.textContent = "Pause";
+  state.playing = setInterval(() => {
+    if (state.step >= STEPS.length - 1) { togglePlay(); return; }
+    goStep(state.step + 1);
+  }, 4000);
+}
+
+// URL parameters open a given state, e.g. index.html?sample=dogs&step=5&theme=dark
+//   sample  cub | nabirds | dogs | flowers | brewer | rusty | song | savannah | albatross | albatross-flight
+//   step    1-10        tab  pipeline | results | figures        theme  light | dark
+//   dataset, backbone, k, pad (0 | 1), patch=0, conv=0, values=1, hover=row,col, out=row,col, connect=0
+const params = new URLSearchParams(location.search);
+if (["light", "dark"].includes(params.get("theme"))) document.documentElement.dataset.theme = params.get("theme");
+setupTabs();
+setupTheme();
+setupStage();
+const served = setupControls();
+const cfg = state.cfg;
+if (BACKBONES[params.get("backbone")]) cfg.backbone = params.get("backbone");
+if (params.has("k")) cfg.k = Math.max(1, Number(params.get("k")) || 50);
+if (params.get("pad") === "1") cfg.pad = 1;
+if (params.get("patch") === "0") cfg.patch = false;
+if (params.get("conv") === "0") cfg.conv = false;
+if (params.get("values") === "1") { state.showValues = true; $("#cfg-values").checked = true; }
+syncControls();
+render();
+renderResults();
+setupSamples(params.get("sample") || "song").then(() => {
+  if (DATASETS[params.get("dataset")]) { cfg.dataset = params.get("dataset"); syncControls(); recompute(); render(); }
+  if (params.has("step")) goStep(Number(params.get("step")) - 1);
+  const cell = (name) => params.get(name).split(",").map(Number);
+  if (params.has("hover")) { state.hover = cell("hover"); renderStage(); if (STEPS[state.step].onHover) STEPS[state.step].onHover(...state.hover); }
+  if (params.has("out")) { state.hoverOut = cell("out"); renderStage(); }
+  if (params.get("tab")) selectTab(params.get("tab"));
+  if (served && params.get("connect") !== "0") connect();
+});
+</script>
+</body>
+</html>

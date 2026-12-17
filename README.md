@@ -24,6 +24,65 @@ Sparrow), while images of one class can look very different (Black-footed Albatr
 | Gichuhi Patience Wangui | Ran experiments on the four fine-grained datasets, carried out the ablation study with ViT and Swin backbones, and compared results with previous methods |
 | Laura Akinyi | Generated the Grad-CAM visualizations, analyzed per-category performance on CUB-200-2011, and prepared the slides and GitHub repository |
 
+## SwinCNN in plain words
+
+**The task.** Fine-grained classification means telling apart classes that look almost the same. SwinCNN was tested
+on four collections of photos:
+
+<table>
+<tr>
+<td align="center"><img src="figures/dataset_examples/cub.jpg" height="150" alt="A bird from CUB-200-2011"><br><b>CUB-200-2011</b><br>200 bird species</td>
+<td align="center"><img src="figures/dataset_examples/nabirds.jpg" height="150" alt="A bird of prey from NA-Birds"><br><b>NA-Birds</b><br>555 classes of North American birds</td>
+<td align="center"><img src="figures/dataset_examples/dogs.jpg" height="150" alt="A dog from Stanford Dogs"><br><b>Stanford Dogs</b><br>120 dog breeds</td>
+<td align="center"><img src="figures/dataset_examples/flowers.jpg" height="150" alt="Flowers from Oxford Flowers-102"><br><b>Oxford Flowers-102</b><br>102 kinds of flowers</td>
+</tr>
+</table>
+
+Within one collection the differences can be tiny: a Song Sparrow and a Savannah Sparrow differ in a few streaks and
+colours, while two photos of the same species can look very different.
+
+**How SwinCNN looks at a photo.** It combines two views, the way a birdwatcher checks both the overall shape of a bird
+and its small field marks:
+
+<p align="center"><img src="simulation/how_it_works.svg" width="900" alt="Animated walk-through in seven steps: look-alike birds, dogs and flowers; a bird photo; the photo cut into a 12 by 12 grid; the clue map of the patch-wise CNN; the Swin Transformer reading the whole photo; both views combined; the Grad-CAM heat map of the decision"></p>
+
+1. **Cut the photo into squares.** The photo is resized to 384 × 384 pixels and cut into a 12 × 12 grid of 144
+   squares.
+2. **Score every square.** A small CNN looks at each square on its own and scores how much it looks like each class
+   (each bird species, dog breed or kind of flower). This gives a map of where the clues are.
+3. **See the whole picture.** At the same time, a Swin Transformer, a large network pretrained on millions of images,
+   reads all squares together and describes each one in the context of the whole photo.
+4. **Combine both views.** The clue maps of the most likely classes are averaged into one ‘where to look’ map, which
+   is added to the Swin description, so the squares with clues count for more.
+5. **Decide.** A last layer gives one score per class; the highest score is the answer.
+
+During training, three checks (losses) measure how wrong the model is and drive the learning: one for the final
+answer, one for the small CNN's own guess, and one that keeps the CNN's ‘where to look’ map in line with where the Swin
+Transformer's features are strong.
+
+**Where does it look?** Grad-CAM heat maps show which parts of a photo a decision relied on (red: the most). In these
+examples from the presentation, the heat maps of SwinCNN (rows *Proposed*) fall more on the bird, the dog or the
+flower, while those of the baseline often spread to the background:
+
+![Grad-CAM of the baseline and of SwinCNN on birds, dogs and flowers](figures/gradcam_comparison.jpg)
+
+**Try it yourself.** The [interactive simulator](simulation/) runs in a browser: pick a bird, a dog or a flower and
+step through the model, with a plain-language explanation and the exact tensor shapes at every step. Clone the
+repository and open `simulation/index.html`, or run `python simulation/server.py`; with a trained checkpoint it shows
+the model's real predictions, maps and Grad-CAM. Equations, more screenshots and what the simulation approximates:
+[simulation/README.md](simulation/README.md).
+
+<table>
+<tr>
+<td><img src="simulation/screenshots/02_where_to_look_dog.png" alt="Simulator, step 5: the where-to-look map on a dog"></td>
+<td><img src="simulation/screenshots/04_head_conv_coverage_bird.png" alt="Simulator, step 9: cells read by the head convolution"></td>
+</tr>
+<tr>
+<td align="center"><em>Step 5: the ‘where to look’ map on a dog (simulated values)</em></td>
+<td align="center"><em>Step 9: cells read by the head convolution; hatched cells are never read</em></td>
+</tr>
+</table>
+
 ## Method overview
 
 Updated upstream
