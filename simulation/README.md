@@ -94,6 +94,7 @@ was opened from disk (option A), enter `http://127.0.0.1:8765` under *3. Trained
 
 | Problem | Fix |
 |---|---|
+| `python` not found, or opens the Microsoft Store (Windows) | Use the launcher: `py simulation/server.py` |
 | Port 8765 already in use | `python simulation/server.py --port 9000`, open http://127.0.0.1:9000/ |
 | "Could not reach …" under *Trained model* | The server is not running, or the address or port differs |
 | "Server has no checkpoint" | Restart the server with `--checkpoint` |

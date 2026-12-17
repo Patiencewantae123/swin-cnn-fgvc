@@ -77,7 +77,7 @@ class ModelService:
             "config": self.config,
             "class_names": self.class_names is not None,
         }
-        print(f"Loaded {checkpoint} on {self.device}: {self.config}")
+        print(f"Loaded {checkpoint} on {self.device}: {self.config}", flush=True)
 
     def name(self, index):
         return self.class_names[index] if self.class_names else f"class {index + 1}"
@@ -208,7 +208,7 @@ def main():
 
     Handler.service = ModelService(args.checkpoint, args.data_root, args.device) if args.checkpoint else None
     server = ThreadingHTTPServer((args.host, args.port), Handler)
-    print(f"SwinCNN simulator: http://{args.host}:{args.port}/  ({'trained model' if Handler.service else 'simulation only'})")
+    print(f"SwinCNN simulator: http://{args.host}:{args.port}/  ({'trained model' if Handler.service else 'simulation only'})", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
