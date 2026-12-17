@@ -117,7 +117,7 @@ Example: `index.html?sample=dogs&step=5&theme=dark`
 |---|---|
 | `sample` | `cub`, `nabirds`, `dogs`, `flowers`, `brewer`, `rusty`, `song`, `savannah`, `albatross`, `albatross-flight` |
 | `step` | 1–10 |
-| `tab` | `pipeline`, `results`, `figures` |
+| `tab` | `pipeline`, `how`, `results`, `figures` |
 | `theme` | `light`, `dark` |
 | `dataset`, `backbone`, `k` | as in the panel; `backbone`: `swin_l`, `swin_b`, `vit_b` |
 | `pad=1`, `patch=0`, `conv=0`, `values=1` | padding 1, no patch module, no fusion convolution, values in cells |

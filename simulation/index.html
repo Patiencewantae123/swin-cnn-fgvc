@@ -131,6 +131,10 @@ main { padding: 16px 24px 32px; }
 .data-table { border-collapse: collapse; font-size: 13px; margin-top: 8px; width: 100%; font-variant-numeric: tabular-nums; }
 .data-table th, .data-table td { border-bottom: 1px solid var(--grid); padding: 4px 8px; text-align: right; }
 .data-table th:first-child, .data-table td:first-child { text-align: left; }
+.how { margin: 0 auto; max-width: 980px; text-align: center; }
+.how img { width: 100%; height: auto; border-radius: 16px; border: 1px solid var(--border); }
+.how figcaption { color: var(--ink-2); font-size: 13px; margin: 8px 0 14px; }
+.link { color: var(--s1); cursor: pointer; text-decoration: underline; background: none; border: none; padding: 0; font: inherit; }
 .figures figure { margin: 0 0 22px; }
 .figures img { max-width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--border); background: #ffffff; }
 .figures figcaption { color: var(--ink-2); font-size: 13px; margin-top: 4px; }
@@ -141,7 +145,8 @@ main { padding: 16px 24px 32px; }
   <div>
     <h1>SwinCNN simulator</h1>
     <p class="sub">A step-by-step walk through SwinCNN (patch-wise CNN guidance for Swin Transformer), its reported
-      results and its figures. Pick a photo, then step through the model.</p>
+      results and its figures. Pick a photo, then step through the model. New to the topic? Start with
+      <button type="button" class="link" data-goto="how">How it works</button>.</p>
   </div>
   <div class="top-right">
     <span id="mode-badge" class="badge">Simulation</span>
@@ -150,6 +155,7 @@ main { padding: 16px 24px 32px; }
 </header>
 <nav class="tabs" role="tablist" aria-label="Sections">
   <button type="button" role="tab" data-tab="pipeline" aria-selected="true">Pipeline</button>
+  <button type="button" role="tab" data-tab="how" aria-selected="false">How it works</button>
   <button type="button" role="tab" data-tab="results" aria-selected="false">Reported results</button>
   <button type="button" role="tab" data-tab="figures" aria-selected="false">Figures</button>
 </nav>
@@ -218,6 +224,14 @@ main { padding: 16px 24px 32px; }
         <div id="step-body"></div>
       </div>
     </div>
+  </section>
+
+  <section id="tab-how" class="tab" role="tabpanel">
+    <figure class="how">
+      <img src="how_it_works.svg" onerror="this.onerror=null; this.src='how_it_works.png'" alt="Animated walk-through in seven steps: look-alike birds, dogs and flowers; a bird photo; the photo cut into a 12 by 12 grid; the clue map of the patch-wise CNN; the Swin Transformer reading the whole photo; both views combined; the Grad-CAM heat map of the decision">
+      <figcaption>Seven steps, 4.5 seconds each, repeating.</figcaption>
+      <button type="button" data-goto="pipeline">Try it step by step on a photo →</button>
+    </figure>
   </section>
 
   <section id="tab-results" class="tab" role="tabpanel">
@@ -1215,6 +1229,7 @@ function selectTab(name) {
 }
 function setupTabs() {
   document.querySelectorAll(".tabs button").forEach((t) => t.addEventListener("click", () => selectTab(t.dataset.tab)));
+  document.querySelectorAll("[data-goto]").forEach((b) => b.addEventListener("click", () => selectTab(b.dataset.goto)));
 }
 function setupTheme() {
   const btn = $("#theme-btn"), media = matchMedia("(prefers-color-scheme: dark)");
@@ -1277,7 +1292,7 @@ function togglePlay() {
 
 // URL parameters open a given state, e.g. index.html?sample=dogs&step=5&theme=dark
 //   sample  cub | nabirds | dogs | flowers | brewer | rusty | song | savannah | albatross | albatross-flight
-//   step    1-10        tab  pipeline | results | figures        theme  light | dark
+//   step    1-10        tab  pipeline | how | results | figures        theme  light | dark
 //   dataset, backbone, k, pad (0 | 1), patch=0, conv=0, values=1, hover=row,col, out=row,col, connect=0
 const params = new URLSearchParams(location.search);
 if (["light", "dark"].includes(params.get("theme"))) document.documentElement.dataset.theme = params.get("theme");
