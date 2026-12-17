@@ -4,7 +4,7 @@ Interactive, step-by-step explanation of **SwinCNN: Patch-wise CNN Guidance for 
 classification of birds, dogs and flowers. Plain words for newcomers; tensor shapes, equations and code for
 researchers. Runs in any browser.
 
-<p align="center"><img src="how_it_works.svg" width="860" alt="Animated walk-through of SwinCNN in seven steps"></p>
+<p align="center"><img src="how_it_works.png" width="860" alt="Animated walk-through of SwinCNN in seven steps"></p>
 
 **Contents:** [Summary](#summary) · [Problem](#problem) · [Contributions](#contributions) ·
 [Usage](#usage) · [Guided tour](#guided-tour) · [Results](#results) · [Formal definition](#formal-definition) ·
@@ -272,8 +272,10 @@ mean of $F$, $L_A$, predictions and Grad-CAM.
 |---|---|
 | `index.html` | Simulator; self-contained, no external libraries or network |
 | `samples.js` | Sample photos as data URLs, readable when opened from disk (generated) |
-| `how_it_works.svg` | Animated walk-through, also in the main README (generated) |
-| `build_assets.js` | Regenerates both: `node simulation/build_assets.js` |
+| `how_it_works.png` | Animated walk-through (animated PNG) shown in both READMEs (generated) |
+| `how_it_works.svg` | Source of the animation, animated vector version for browsers (generated) |
+| `build_assets.js` | Regenerates `samples.js` and `how_it_works.svg`: `node simulation/build_assets.js` |
+| `render_animation.js` | Renders the SVG with headless Chrome or Edge into `how_it_works.png`: `node simulation/render_animation.js` |
 | `server.py` | Serves the page; with `--checkpoint`, runs the model (`/api/info`, `/api/predict`) |
 | `screenshots/` | Screenshots above |
 

@@ -44,7 +44,7 @@ colours, while two photos of the same species can look very different.
 **How SwinCNN looks at a photo.** It combines two views, the way a birdwatcher checks both the overall shape of a bird
 and its small field marks:
 
-<p align="center"><img src="simulation/how_it_works.svg" width="900" alt="Animated walk-through in seven steps: look-alike birds, dogs and flowers; a bird photo; the photo cut into a 12 by 12 grid; the clue map of the patch-wise CNN; the Swin Transformer reading the whole photo; both views combined; the Grad-CAM heat map of the decision"></p>
+<p align="center"><img src="simulation/how_it_works.png" width="900" alt="Animated walk-through in seven steps: look-alike birds, dogs and flowers; a bird photo; the photo cut into a 12 by 12 grid; the clue map of the patch-wise CNN; the Swin Transformer reading the whole photo; both views combined; the Grad-CAM heat map of the decision"></p>
 
 1. **Cut the photo into squares.** The photo is resized to 384 × 384 pixels and cut into a 12 × 12 grid of 144
    squares.
